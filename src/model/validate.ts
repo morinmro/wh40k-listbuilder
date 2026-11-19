@@ -153,10 +153,11 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
     const ds = f.datasheets.get(w.datasheetId);
     if (ds && !ds.isCharacter) add('error', 'warlord-not-character', `${ds.name} isn't a Character, so it can't be your Warlord.`, w.uid);
   }
-  if (forced.length > 1) {
-    add('error', 'forced-warlords', `${forced.map((u) => nameOf(u.uid)).join(' and ')} must each be your Warlord, so they can't both be in the army.`);
-  } else if (forced.length === 1 && !forced[0]!.isWarlord) {
-    add('error', 'forced-warlord', `${nameOf(forced[0]!.uid)} must be your Warlord.`, forced[0]!.uid);
+  // Units that "must be your Warlord": several may be taken, but one of them must be the Warlord.
+  if (forced.length && !forced.some((u) => u.isWarlord)) {
+    const names = [...new Set(forced.map((u) => nameOf(u.uid)))];
+    const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+    add('error', 'forced-warlord', `${who} must be your Warlord.`, forced.length === 1 ? forced[0]!.uid : undefined);
   }
 
   return issues;

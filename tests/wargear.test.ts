@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Datasheet, WargearOption } from '../src/shared/types.ts';
-import { parseWargearOption } from '../scripts/import/wargear.ts';
+import { applyDuplicateFootnotes, parseWargearOption } from '../scripts/import/wargear.ts';
 import { unitLoadout, optionMax, defaultLoadout } from '../src/model/wargear.ts';
 import type { ListUnit } from '../src/model/list.ts';
 
@@ -136,6 +136,26 @@ describe('unitLoadout', () => {
     expect(lo.problems).toEqual([]);
     expect(gear(lo, 0)).toEqual({ 'Plasma pistol': 1, 'Power weapon': 1 });
     expect(gear(lo, 1)).toEqual({ Flamer: 1, Pistol: 1, Mine: 1, Shotgun: 2, 'Close combat weapon': 4 });
+  });
+  it('applies duplicate-weapon footnotes, scaling with unit size', () => {
+    const p2 = ['Squad Boss', 'Troopers'];
+    const opts = [
+      { ...parseWargearOption(1, `For every 10 models in this unit, up to 2 Troopers can each have their rifle replaced with one of the following*:${ul('1 flamer', '1 melta', '1 plasma')}`, p2), line: 1 } as WargearOption,
+      { ...parseWargearOption(2, '* You cannot select the same weapon more than once per unit unless it contains 20 models, in which case you cannot select the same weapon more than twice per unit.', p2), line: 2 } as WargearOption,
+    ];
+    expect(applyDuplicateFootnotes(opts)).toBe(1);
+    expect(opts[0]).toMatchObject({ maxPerChoice: 1, maxPerChoiceAt: { minModels: 20, max: 2 } });
+    const d = ds({
+      compositions: [[{ line: 1, min: 1, max: 2, name: 'Squad Boss' }, { line: 2, min: 9, max: 18, name: 'Troopers' }]],
+      loadoutHtml: 'Every model is equipped with: rifle.',
+      wargearOptions: opts,
+    });
+    // 10 models: 1 melta + 1 plasma is fine; 2 plasma is not.
+    expect(unitLoadout(d, unit(10, { 1: [0, 1, 1] })).problems).toEqual([]);
+    expect(unitLoadout(d, unit(10, { 1: [0, 0, 2] })).problems[0]).toMatch(/plasma: taken 2 times; at most 1 per unit \(2 at 20\+ models\)/);
+    // 20 models: 2 of each is fine; 3 is not.
+    expect(unitLoadout(d, unit(20, { 1: [0, 2, 2] })).problems).toEqual([]);
+    expect(unitLoadout(d, unit(20, { 1: [0, 1, 3] })).problems[0]).toMatch(/plasma: taken 3 times; at most 2 per unit/);
   });
   it('computes limits from unit size', () => {
     const parts10 = defaultLoadout(squad, 0, 10);

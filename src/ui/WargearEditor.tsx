@@ -1,6 +1,6 @@
 import type { Datasheet, WargearItem, WargearOption } from '../shared/types.ts';
 import type { ListUnit } from '../model/list.ts';
-import { defaultLoadout, itemsCost, optionMax } from '../model/wargear.ts';
+import { choiceLimit, defaultLoadout, itemsCost, optionMax } from '../model/wargear.ts';
 import { wargearLines } from '../export/text.ts';
 import { Html } from './Html.tsx';
 
@@ -71,11 +71,15 @@ export function WargearEditor({ ds, unit, onChange }: Props) {
                     <span className="stepper">
                       <button type="button" aria-label={`Fewer ${describe(c)}`} disabled={counts[i]! <= 0} onClick={() => setCounts(o, counts.map((n, j) => (j === i ? n - 1 : n)))}>−</button>
                       <span className="stepper-value">{counts[i]}</span>
-                      <button type="button" aria-label={`More ${describe(c)}`} disabled={total >= max || (o.maxPerChoice != null && counts[i]! >= o.maxPerChoice)} onClick={() => setCounts(o, counts.map((n, j) => (j === i ? n + 1 : n)))}>+</button>
+                      <button type="button" aria-label={`More ${describe(c)}`} disabled={total >= max || (choiceLimit(o, unit.models) !== null && counts[i]! >= choiceLimit(o, unit.models)!)} onClick={() => setCounts(o, counts.map((n, j) => (j === i ? n + 1 : n)))}>+</button>
                     </span>
                   </label>
                 ))}
-                <span className={`small ${total > max ? 'bad' : 'muted'}`}>{total} / {max}{o.limit.kind === 'all' ? ' (all or none)' : ''}</span>
+                <span className={`small ${total > max ? 'bad' : 'muted'}`}>
+                  {total} / {max}
+                  {o.limit.kind === 'all' ? ' (all or none)' : ''}
+                  {choiceLimit(o, unit.models) !== null && o.choices.length > 1 ? ` · max ${choiceLimit(o, unit.models)} of each` : ''}
+                </span>
               </div>
             )}
           </div>

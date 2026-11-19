@@ -152,6 +152,40 @@ export function parseWargearOption(line: number, html: string, partNames: string
   };
 }
 
+/**
+ * Footnotes that limit duplicate weapons apply to the option they mark with '*':
+ *   "* You cannot select the same weapon more than once per unit unless it contains 20 models,
+ *      in which case you cannot select the same weapon more than twice per unit."
+ *   "* You cannot select the same weapon from this list more than twice per unit."
+ * Returns how many choice options got a limit.
+ */
+export function applyDuplicateFootnotes(options: WargearOption[]): number {
+  let applied = 0;
+  const times = (w: string) => (/once/i.test(w) ? 1 : /twice/i.test(w) ? 2 : /three times|thrice/i.test(w) ? 3 : null);
+  for (const note of options) {
+    if (note.kind !== 'note') continue;
+    const t = clean(toPlainText(note.html));
+    if (!/^\*/.test(t)) continue;
+    const base = /cannot (?:select|take|have) the same (?:weapon|option)[^.]*?more than (once|twice|three times)/i.exec(t);
+    if (!base) continue;
+    const max = times(base[1]!);
+    if (max === null) continue;
+    const bigger = /unless (?:it|this unit) contains (\d+) models,? in which case [^.]*?more than (once|twice|three times)/i.exec(t);
+    const at = bigger ? { minModels: Number(bigger[1]), max: times(bigger[2]!) ?? max } : null;
+    // The option(s) this footnote marks: choice options carrying the same marker ('*' vs '**').
+    const marker = /^\*+/.exec(t)![0].length;
+    for (const o of options) {
+      if (o.kind !== 'choice') continue;
+      const runs = [...toPlainText(o.html.replace(/<ul[\s\S]*<\/ul>/i, '')).matchAll(/\*+/g)].map((m) => m[0].length);
+      if (!runs.includes(marker)) continue;
+      o.maxPerChoice = o.maxPerChoice === null ? max : Math.min(o.maxPerChoice, max);
+      o.maxPerChoiceAt = at;
+      applied++;
+    }
+  }
+  return applied;
+}
+
 const WORDS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4 };
 function num(s: string): number {
   return WORDS[s.toLowerCase()] ?? Number(s);

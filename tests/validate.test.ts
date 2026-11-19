@@ -248,6 +248,11 @@ describe('warlord', () => {
   it('enforces must-be-Warlord units', () => {
     expect(codes(list([hero(), unit('boss')]))).toContain('forced-warlord');
     expect(codes(list([unit('boss', { isWarlord: true })]))).toEqual([]);
-    expect(codes(list([unit('boss', { isWarlord: true }), unit('boss2')]))).toContain('forced-warlords');
+  });
+  it('allows several must-be-Warlord units as long as one of them is the Warlord', () => {
+    expect(codes(list([unit('boss', { isWarlord: true }), unit('boss2')]))).toEqual([]);
+    expect(codes(list([unit('boss'), unit('boss2', { isWarlord: true })]))).toEqual([]);
+    const issues = validateList(list([hero(), unit('boss'), unit('boss2')]), f);
+    expect(issues.find((i) => i.code === 'forced-warlord')?.message).toBe('Supreme or Supreme Two must be your Warlord.');
   });
 });

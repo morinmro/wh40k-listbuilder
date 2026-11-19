@@ -187,6 +187,12 @@ function takeFromPart(p: PartLoadout, name: string, n: number): void {
   if (cur.n <= 0) p.gear.delete(k);
 }
 
+/** Most times one choice of this option may be taken at this unit size (null = no limit). */
+export function choiceLimit(opt: WargearOption, unitModels: number): number | null {
+  if (opt.maxPerChoiceAt && unitModels >= opt.maxPerChoiceAt.minModels) return opt.maxPerChoiceAt.max;
+  return opt.maxPerChoice ?? null;
+}
+
 /** Points for a set of items under this datasheet's per-item wargear costs. */
 export function itemsCost(ds: Datasheet, items: WargearItem[]): number {
   if (!ds.wargearCosts.length) return 0;
@@ -279,9 +285,16 @@ export function unitLoadout(ds: Datasheet, unit: ListUnit): Loadout {
       const eligible = pool.reduce((s, p) => s + p.count, 0) * opt.picksPerModel;
       if (total !== eligible) problems.push(`${label}: all ${eligible} models must take this, or none.`);
     }
-    if (opt.maxPerChoice !== null && opt.maxPerChoice !== undefined) {
+    const perChoice = choiceLimit(opt, unit.models);
+    if (perChoice !== null) {
       counts.forEach((n, i) => {
-        if (n > opt.maxPerChoice!) problems.push(`${describeItems(opt.choices[i] ?? [])}: taken ${n} times; duplicates aren't allowed.`);
+        if (n <= perChoice) return;
+        const scale = opt.maxPerChoiceAt ? ` (${opt.maxPerChoiceAt.max} at ${opt.maxPerChoiceAt.minModels}+ models)` : '';
+        problems.push(
+          perChoice === 1 && !scale
+            ? `${describeItems(opt.choices[i] ?? [])}: taken ${n} times; duplicates aren't allowed.`
+            : `${describeItems(opt.choices[i] ?? [])}: taken ${n} times; at most ${perChoice} per unit${scale}.`,
+        );
       });
     }
     if (opt.noDuplicates) {

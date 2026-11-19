@@ -227,6 +227,11 @@ export interface WargearOption {
   noDuplicates: boolean;
   /** Most times any single choice may be taken in the unit ("duplicates are not allowed" = 1). */
   maxPerChoice: number | null;
+  /**
+   * A higher per-choice limit for larger units, from a footnote such as "...unless it
+   * contains 20 models, in which case you cannot select the same weapon more than twice".
+   */
+  maxPerChoiceAt?: { minModels: number; max: number } | null;
 }
 
 export interface WeaponProfile {

@@ -15,7 +15,7 @@ import { parseCosts } from './costs.ts';
 import { classifyOption } from './options.ts';
 import { parseComposition } from './composition.ts';
 import { parseExtraLeaders, parseJoinsAlongside } from './leaders.ts';
-import { parseWargearOption } from './wargear.ts';
+import { applyDuplicateFootnotes, parseWargearOption } from './wargear.ts';
 import { defaultLoadout, itemKey } from '../../src/model/wargear.ts';
 import { Report } from './report.ts';
 import {
@@ -213,6 +213,7 @@ for (const r of datasheetsCsv) {
   for (const o of options) report.option(classifyOption(toPlainText(o.html)), `${name}: ${toPlainText(o.html)}`);
   const partNames = [...new Set(compositions.flat().map((c) => c.name))];
   const wargearOptions = options.map((o) => parseWargearOption(o.line, o.html, partNames));
+  if (applyDuplicateFootnotes(wargearOptions) && !isLegends(r)) report.note('Duplicate-weapon footnotes applied to options', name);
   for (const w of wargearOptions) {
     report.wargear(w.kind, isLegends(r) ? 'legends' : 'current');
     if (w.kind === 'unparsed' && !isLegends(r)) report.issue('Wargear options not understood (shown as text only)', `${name}: ${toPlainText(w.html)}`);
