@@ -129,10 +129,14 @@ export function exportListText(list: ArmyList, f: FactionIndex): string {
   return out.join('\n');
 }
 
-/** Save the export as a .txt file. */
+/** Save the export as a .txt file (Windows line endings, so it prints and opens cleanly). */
 export function downloadText(filename: string, text: string): void {
-  const blob = new Blob([text.replace(/\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
+  downloadFile(filename, text.replace(/\n/g, '\r\n'), 'text/plain;charset=utf-8');
+}
+
+/** Offer a file to save. */
+export function downloadFile(filename: string, content: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
@@ -140,6 +144,25 @@ export function downloadText(filename: string, text: string): void {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Copy text to the clipboard; true on success. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Older browsers / blocked permission: fall back to a hidden textarea.
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  }
 }
 
 export function safeFilename(name: string): string {

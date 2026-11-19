@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { backupFilename, backupText, dedupeNames, parseBackup } from '../export/backup.ts';
+import { downloadFile } from '../export/text.ts';
 import type { DataIndex } from '../shared/types.ts';
 import { BATTLE_SIZES, battleSize, newId, newList, type ArmyList, type BattleSizePoints } from '../model/list.ts';
 import { FactionIndex } from '../model/faction.ts';
@@ -14,6 +16,7 @@ interface Props {
   onCreate: (l: ArmyList) => void;
   onDelete: (id: string) => void;
   onDuplicate: (l: ArmyList) => void;
+  onImport: (lists: ArmyList[]) => void;
 }
 
 /** Points totals per list. Loads only the factions the lists use (cached by loadFaction). */
@@ -39,7 +42,24 @@ function useListPoints(lists: ArmyList[]): Map<string, number | null> {
   }, [lists, byFaction]);
 }
 
-export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate }: Props) {
+export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, onImport }: Props) {
+  const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const importFile = async (file: File) => {
+    const result = parseBackup(await file.text());
+    if ('error' in result) {
+      setImportMsg({ ok: false, text: result.error });
+      return;
+    }
+    const known = new Set(index.factions.map((x) => x.id));
+    const usable = result.lists.filter((l) => known.has(l.factionId));
+    const skipped = result.lists.length - usable.length;
+    onImport(dedupeNames(usable, lists));
+    setImportMsg({
+      ok: usable.length > 0,
+      text: `Imported ${usable.length} list${usable.length === 1 ? '' : 's'}` + (skipped ? `; skipped ${skipped} for factions not in your data` : '') + '.',
+    });
+  };
   const factions = index.factions.filter((f) => f.datasheetCount > 0);
   const totals = useListPoints(lists);
   const [name, setName] = useState('');
@@ -90,7 +110,25 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate }: 
       </section>
 
       <section className="card">
-        <h2>Your lists</h2>
+        <div className="lists-head">
+          <h2>Your lists</h2>
+          <span className="row-actions">
+            <button className="ghost" onClick={() => fileInput.current?.click()}>Import (.json)</button>
+            <button className="ghost" disabled={!lists.length} onClick={() => downloadFile(backupFilename(lists), backupText(lists), 'application/json')}>Back up all</button>
+          </span>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void importFile(file);
+              e.target.value = '';
+            }}
+          />
+        </div>
+        {importMsg && <p className={importMsg.ok ? 'good small' : 'bad small'}>{importMsg.text}</p>}
         {lists.length === 0 ? (
           <p className="muted">No lists yet. They're saved in this browser.</p>
         ) : (

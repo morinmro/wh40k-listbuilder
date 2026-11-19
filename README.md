@@ -30,6 +30,19 @@ npm install
    npm run dev
    ```
 
+## Exporting and backups
+
+The **Export** menu in the builder offers:
+
+- **Download .txt** / **Copy text**: the list in the official app's text format.
+- **Print / PDF**: a roster summary plus one card per unit, showing only the
+  weapons and wargear that unit actually has. Identical units can share one card.
+  Choose "Save as PDF" in the print dialog for a file.
+- **Save backup (.json)**: re-import it from the home page (**Import (.json)**),
+  which always adds new lists and never overwrites. **Back up all** saves every list.
+
+Lists live in this browser's storage, so keep a backup before clearing browser data.
+
 ## Themes and mottos
 
 The **Theme** button in the header picks a colour theme and switches two extras:

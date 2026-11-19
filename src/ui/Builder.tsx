@@ -11,7 +11,8 @@ import { listPoints } from '../model/points.ts';
 import { dpTotal } from '../model/rules.ts';
 import { validateList } from '../model/validate.ts';
 import { addUnit, duplicateUnit, removeUnit } from '../model/edit.ts';
-import { exportListText, downloadText, safeFilename } from '../export/text.ts';
+import { ExportMenu } from './ExportMenu.tsx';
+import { PrintView } from './PrintView.tsx';
 import { ArmySetup } from './ArmySetup.tsx';
 import { Roster } from './Roster.tsx';
 import { UnitBrowser } from './UnitBrowser.tsx';
@@ -34,6 +35,7 @@ type FactionState = { status: 'loading' } | { status: 'error'; message: string }
 export function Builder({ list, index, onChange, onClose }: Props) {
   const [fs, setFs] = useState<FactionState>({ status: 'loading' });
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
+  const [printing, setPrinting] = useState(false);
   // The right-hand column starts at the top whenever a different unit is selected.
   const sideRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -75,6 +77,8 @@ export function Builder({ list, index, onChange, onClose }: Props) {
     );
   }
 
+  if (printing) return <PrintView list={list} f={f} onClose={() => setPrinting(false)} />;
+
   const size = battleSize(list.battleSize);
   const points = listPoints(list, f);
   const dp = dpTotal(list, f);
@@ -96,7 +100,7 @@ export function Builder({ list, index, onChange, onClose }: Props) {
         <span className="stat"><b>{dp}</b> DP</span>
         <IssuesButton issues={issues} onSelect={setSelectedUid} />
         <ThemeSwitcher />
-        <button className="primary" onClick={() => downloadText(safeFilename(list.name), exportListText(list, f))}>Export .txt</button>
+        <ExportMenu list={list} f={f} onPrint={() => setPrinting(true)} />
       </header>
 
       <div className="builder" style={{ '--left-w': `${widths.left}px`, '--right-w': `${widths.right}px` } as CSSProperties}>

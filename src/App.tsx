@@ -63,6 +63,7 @@ export function App() {
           }}
           onDelete={(id) => setLists((ls) => ls.filter((l) => l.id !== id))}
           onDuplicate={(l) => setLists((ls) => [l, ...ls])}
+          onImport={(imported) => setLists((ls) => [...imported, ...ls])}
         />
       )}
     </>
