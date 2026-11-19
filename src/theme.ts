@@ -25,10 +25,14 @@ export const THEMES: ThemeInfo[] = [
   { id: 'flak-and-khaki', label: 'Flak & Khaki', group: 'Imperial' },
   { id: 'bolter-and-prayer', label: 'Bolter & Prayer', group: 'Imperial' },
   { id: 'machine-spirit', label: 'Machine Spirit', group: 'Imperial' },
+  { id: 'the-unforgiven', label: 'The Unforgiven', group: 'Imperial' },
   { id: 'spirit-stone', label: 'Spirit Stone', group: 'Xenos & Chaos' },
   { id: 'greater-good', label: 'Greater Good', group: 'Xenos & Chaos' },
   { id: 'tomb-world', label: 'Tomb World', group: 'Xenos & Chaos' },
   { id: 'grandfathers-garden', label: "Grandfather's Garden", group: 'Xenos & Chaos' },
+  { id: 'rubric-dust', label: 'Rubric Dust', group: 'Xenos & Chaos' },
+  { id: 'pursuit-of-perfection', label: 'Pursuit of Perfection', group: 'Xenos & Chaos' },
+  { id: 'more-dakka', label: 'More Dakka', group: 'Xenos & Chaos' },
 ];
 
 export type ThemePref = 'system' | string;

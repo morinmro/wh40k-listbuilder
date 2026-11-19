@@ -204,7 +204,7 @@
 /* ---- Greater Good: clean tech ---- */
 :root[data-fx='on'][data-theme='greater-good'] {
   --font-head: 'Orbitron', 'Segoe UI', sans-serif;
-  --font-name: inherit;
+  --font-name: var(--font-body);
   --ornament: '▸ ';
   --radius: 0px;
 }
@@ -229,7 +229,7 @@
 /* ---- Tomb World: ancient machine ---- */
 :root[data-fx='on'][data-theme='tomb-world'] {
   --font-head: 'Michroma', 'Segoe UI', sans-serif;
-  --font-name: inherit;
+  --font-name: var(--font-body);
   --ornament: '◬ ';
   --pulse-edge: rgba(69, 224, 140, 0.3);
   --pulse-dim: rgba(69, 224, 140, 0.08);
@@ -248,7 +248,7 @@
 /* ---- Grandfather's Garden: decay ---- */
 :root[data-fx='on'][data-theme='grandfathers-garden'] {
   --font-head: 'Pirata One', Georgia, serif;
-  --font-name: inherit;
+  --font-name: var(--font-body);
   --ornament: '❦ ';
 }
 :root[data-fx='on'][data-theme='grandfathers-garden'] :is(h1, h2) {
@@ -266,6 +266,104 @@
 /* Uneven, organic corners */
 :root[data-fx='on'][data-theme='grandfathers-garden'] .card { border-radius: 16px 6px 20px 8px / 8px 18px 6px 16px; }
 :root[data-fx='on'][data-theme='grandfathers-garden'] :is(.roster li, .rule-card) { border-radius: 10px 4px 12px 6px / 6px 12px 4px 10px; }
+
+/* ---- The Unforgiven: monastic and secretive ---- */
+:root[data-fx='on'][data-theme='the-unforgiven'] {
+  --font-head: 'Uncial Antiqua', Georgia, serif;
+  --font-name: Georgia, 'Times New Roman', serif;
+  --ornament: '⚔\FE0E  ';
+}
+:root[data-fx='on'][data-theme='the-unforgiven'] :is(h1, h2) { letter-spacing: 0.03em; }
+/* Uncial is lovely large and hard to read small: small labels use a classic serif */
+:root[data-fx='on'][data-theme='the-unforgiven'] :is(h3, .ds-label, .theme-toggle, .list-name, .motto-head) {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+/* A bone inner frame, like a sealed reliquary */
+:root[data-fx='on'][data-theme='the-unforgiven'] .card {
+  outline: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  outline-offset: -5px;
+}
+:root[data-fx='on'][data-theme='the-unforgiven'] .builder-head {
+  border-bottom: 3px double color-mix(in srgb, var(--accent) 55%, transparent);
+  background: linear-gradient(180deg, #13261c, var(--panel));
+}
+/* A heavier hem at the foot of each panel, like a robe */
+:root[data-fx='on'][data-theme='the-unforgiven'] .card { border-bottom: 3px solid color-mix(in srgb, var(--accent) 35%, var(--line)); }
+
+/* ---- Rubric Dust: arcane, gold and turquoise ---- */
+:root[data-fx='on'][data-theme='rubric-dust'] {
+  --font-head: 'Philosopher', Georgia, serif;
+  --ornament: '☥ ';
+  --ornament-color: #e2b44c;
+}
+:root[data-fx='on'][data-theme='rubric-dust'] :is(h1, h2, .list-name) {
+  font-weight: 700; letter-spacing: 0.04em; text-shadow: 0 0 10px rgba(63, 208, 201, 0.45);
+}
+/* Faint arcane circles and drifting dust */
+:root[data-fx='on'][data-theme='rubric-dust'] body {
+  background-image:
+    radial-gradient(circle at 88% 14%, transparent 0 90px, rgba(226, 180, 76, 0.07) 91px 92px, transparent 93px 120px, rgba(63, 208, 201, 0.06) 121px 122px, transparent 123px),
+    radial-gradient(circle at 10% 86%, transparent 0 70px, rgba(63, 208, 201, 0.06) 71px 72px, transparent 73px 100px, rgba(226, 180, 76, 0.06) 101px 102px, transparent 103px),
+    radial-gradient(rgba(226, 200, 140, 0.05) 1px, transparent 1.5px);
+  background-size: auto, auto, 23px 23px;
+  background-attachment: fixed;
+}
+/* Gold edging on panels */
+:root[data-fx='on'][data-theme='rubric-dust'] .card { border-color: color-mix(in srgb, #e2b44c 30%, var(--line)); }
+:root[data-fx='on'][data-theme='rubric-dust'] .builder-head { border-bottom: 1px solid rgba(226, 180, 76, 0.5); }
+
+/* ---- Pursuit of Perfection: excess, refined ---- */
+:root[data-fx='on'][data-theme='pursuit-of-perfection'] {
+  --font-head: 'Playfair Display', Georgia, serif;
+  --font-name: var(--font-body);
+  --ornament: '✧ ';
+  --shimmer: linear-gradient(135deg, #ff4fb3, #9b5cff 50%, #f2c14e);
+}
+:root[data-fx='on'][data-theme='pursuit-of-perfection'] :is(h1, h2, .list-name) { font-style: italic; font-weight: 700; }
+/* Gradient lettering on the big headings */
+:root[data-fx='on'][data-theme='pursuit-of-perfection'] :is(h1, h2) {
+  background: var(--shimmer); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+/* Iridescent panel borders */
+:root[data-fx='on'][data-theme='pursuit-of-perfection'] .card {
+  border: 1px solid transparent;
+  background: linear-gradient(var(--panel), var(--panel)) padding-box, var(--shimmer) border-box;
+}
+/* A "sonic wave" edge under the header */
+:root[data-fx='on'][data-theme='pursuit-of-perfection'] .builder-head { border-bottom: none; }
+:root[data-fx='on'][data-theme='pursuit-of-perfection'] .builder-head::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -6px; height: 6px; pointer-events: none;
+  background: radial-gradient(circle at 6px -2px, transparent 5px, #ff4fb3 5.5px, #ff4fb3 6.5px, transparent 7px) 0 0 / 12px 6px repeat-x;
+  opacity: 0.8;
+}
+
+/* ---- More Dakka: crude, loud and bolted together ---- */
+:root[data-fx='on'][data-theme='more-dakka'] {
+  --font-head: 'Bangers', Impact, sans-serif;
+  --font-name: var(--font-body);
+  --ornament: '☠\FE0E  ';
+  --ornament-color: #ffcc1a;
+  --radius: 2px;
+}
+:root[data-fx='on'][data-theme='more-dakka'] :is(h1, h2, h3, .list-name) {
+  letter-spacing: 0.06em; text-shadow: 2px 2px 0 #000;
+}
+:root[data-fx='on'][data-theme='more-dakka'] :is(h1, h2) { font-size: 1.35em; color: #ffcc1a; }
+:root[data-fx='on'][data-theme='more-dakka'] h3 { text-shadow: 1px 1px 0 #000; font-size: 0.85rem; }
+/* Checkered strip under the header */
+:root[data-fx='on'][data-theme='more-dakka'] .builder-head { border-bottom: none; }
+:root[data-fx='on'][data-theme='more-dakka'] .builder-head::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -8px; height: 8px; pointer-events: none;
+  background: repeating-conic-gradient(#ffcc1a 0 25%, #13140b 0 50%) 0 0 / 16px 16px;
+}
+/* Uneven, bolted-on plating */
+:root[data-fx='on'][data-theme='more-dakka'] .card { border-width: 2px 3px 2px 4px; border-color: var(--line-strong); }
+:root[data-fx='on'][data-theme='more-dakka'] :is(.roster li, .rule-card) { border-width: 1px 2px 2px 1px; }
+/* The Warlord tag reads "Da Boss" (the real word stays for screen readers) */
+:root[data-fx='on'][data-theme='more-dakka'] .tag.warlord { font-size: 0; padding: 1px 7px; }
+:root[data-fx='on'][data-theme='more-dakka'] .tag.warlord::after {
+  content: 'Da Boss'; font-size: 0.8rem; font-family: 'Bangers', Impact, sans-serif; letter-spacing: 0.08em;
+}
 
 /* ---------- Motion off when the system asks for reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {

@@ -14,7 +14,8 @@
   --tag: #ececE8;
   --radius: 8px;
   color-scheme: light;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-body);
   font-size: 15px;
   line-height: 1.45;
 }
@@ -464,5 +465,41 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
   --line: #10301a; --line-strong: #1c5a2c;
   --accent: #39ff6a; --accent-fg: #021006; --accent-soft: #0b2a13;
   --good: #39ff6a; --bad: #ff5f56; --warn: #ffb340; --tag: #0a1d0e;
+  color-scheme: dark;
+}
+
+/* ---- The Unforgiven: deep green, bone, ivory ---- */
+:root[data-theme='the-unforgiven'] {
+  --bg: #0a130e; --panel: #111f18; --fg: #ece5cf; --muted: #9eae9d;
+  --line: #1d3328; --line-strong: #2e4d3c;
+  --accent: #d8c9a0; --accent-fg: #15110a; --accent-soft: #1f3a2c;
+  --good: #8fd39d; --bad: #ff8a7a; --warn: #f0c060; --tag: #172a20;
+  color-scheme: dark;
+}
+
+/* ---- Rubric Dust: deep cobalt, turquoise, gold ---- */
+:root[data-theme='rubric-dust'] {
+  --bg: #06121c; --panel: #0b1e2e; --fg: #e6f0f2; --muted: #8eaab7;
+  --line: #163248; --line-strong: #244f6e;
+  --accent: #3fd0c9; --accent-fg: #03181a; --accent-soft: #0f3844;
+  --good: #8fe0b0; --bad: #ff8a7a; --warn: #f2c66a; --tag: #102737;
+  color-scheme: dark;
+}
+
+/* ---- Pursuit of Perfection: dark violet, hot pink, gold ---- */
+:root[data-theme='pursuit-of-perfection'] {
+  --bg: #130918; --panel: #1e1024; --fg: #f7e9f5; --muted: #c29bba;
+  --line: #3a1d43; --line-strong: #5a2c67;
+  --accent: #ff4fb3; --accent-fg: #2a0418; --accent-soft: #48183f;
+  --good: #8fe0b0; --bad: #ff6b6b; --warn: #ffc46b; --tag: #2b1533;
+  color-scheme: dark;
+}
+
+/* ---- More Dakka: scrappy olive, red, yellow ---- */
+:root[data-theme='more-dakka'] {
+  --bg: #13140b; --panel: #1d1e12; --fg: #f1eed8; --muted: #b1ae8b;
+  --line: #33361f; --line-strong: #4b502f;
+  --accent: #e3342f; --accent-fg: #fff4e6; --accent-soft: #3a1714;
+  --good: #9be06a; --bad: #ff8a6a; --warn: #ffcc1a; --tag: #292a18;
   color-scheme: dark;
 }

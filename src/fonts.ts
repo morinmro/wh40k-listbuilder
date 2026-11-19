@@ -17,3 +17,7 @@ import '@fontsource/cormorant-garamond/latin-700.css';
 import '@fontsource/orbitron/latin-600.css';
 import '@fontsource/michroma/latin-400.css';
 import '@fontsource/pirata-one/latin-400.css';
+import '@fontsource/uncial-antiqua/latin-400.css';
+import '@fontsource/philosopher/latin-700.css';
+import '@fontsource/playfair-display/latin-700-italic.css';
+import '@fontsource/bangers/latin-400.css';
