@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react';
 import type { FactionIndex } from '../model/faction.ts';
 import type { ArmyList } from '../model/list.ts';
 import { unitPoints } from '../model/points.ts';
-import { SECTIONS, sectionOf } from '../model/sections.ts';
+import { BROWSER_GROUPS, browserGroupOf } from '../model/sections.ts';
 import type { Issue } from '../model/validate.ts';
 import { loadoutSummary } from '../model/wargear.ts';
 
@@ -11,9 +12,22 @@ interface Props {
   issues: Issue[];
   selectedUid: string | null;
   onSelect: (uid: string | null) => void;
+  onDuplicate: (uid: string) => void;
+  onRemove: (uid: string) => void;
 }
 
-export function Roster({ list, f, issues, selectedUid, onSelect }: Props) {
+/** How long the Remove button stays armed after the first click. */
+const ARM_MS = 3000;
+
+export function Roster({ list, f, issues, selectedUid, onSelect, onDuplicate, onRemove }: Props) {
+  // Removing takes two clicks: the first arms the button, the second removes.
+  const [armedUid, setArmedUid] = useState<string | null>(null);
+  useEffect(() => {
+    if (!armedUid) return;
+    const t = setTimeout(() => setArmedUid(null), ARM_MS);
+    return () => clearTimeout(t);
+  }, [armedUid]);
+
   const nameOf = (uid: string) => {
     const u = list.units.find((x) => x.uid === uid);
     return (u && f.datasheets.get(u.datasheetId)?.name) ?? '?';
@@ -23,7 +37,7 @@ export function Roster({ list, f, issues, selectedUid, onSelect }: Props) {
     return (
       <section className="card">
         <h2>Units</h2>
-        <p className="muted">No units yet. Add some from the panel on the right.</p>
+        <p className="muted">No units yet. Add some from the Add units panel on the left.</p>
       </section>
     );
   }
@@ -31,10 +45,10 @@ export function Roster({ list, f, issues, selectedUid, onSelect }: Props) {
   return (
     <section className="card">
       <h2>Units <span className="muted small">{list.units.length}</span></h2>
-      {SECTIONS.map((section) => {
+      {BROWSER_GROUPS.map((section) => {
         const units = list.units.filter((u) => {
           const ds = f.datasheets.get(u.datasheetId);
-          return ds ? sectionOf(ds) === section : section === 'Other Datasheets';
+          return ds ? browserGroupOf(ds) === section : section === 'Other';
         });
         if (!units.length) return null;
         return (
@@ -50,6 +64,32 @@ export function Roster({ list, f, issues, selectedUid, onSelect }: Props) {
                 const hasError = unitIssues.some((i) => i.severity === 'error');
                 return (
                   <li key={u.uid} className={`${selectedUid === u.uid ? 'selected' : ''} ${hasError ? 'has-error' : ''}`}>
+                    <span className="roster-actions">
+                      <button
+                        className="roster-act"
+                        title="Duplicate this unit (size and wargear; not enhancement, Warlord or attachment)"
+                        aria-label={`Duplicate ${ds?.name ?? 'unit'}`}
+                        onClick={() => onDuplicate(u.uid)}
+                      >
+                        ⧉
+                      </button>
+                      <button
+                        className={`roster-act remove ${armedUid === u.uid ? 'armed' : ''}`}
+                        title={armedUid === u.uid ? 'Click again to remove' : 'Remove this unit'}
+                        aria-label={armedUid === u.uid ? `Confirm removing ${ds?.name ?? 'unit'}` : `Remove ${ds?.name ?? 'unit'}`}
+                        onClick={() => {
+                          if (armedUid === u.uid) {
+                            setArmedUid(null);
+                            onRemove(u.uid);
+                          } else {
+                            setArmedUid(u.uid);
+                          }
+                        }}
+                        onBlur={() => armedUid === u.uid && setArmedUid(null)}
+                      >
+                        {armedUid === u.uid ? 'Remove?' : '✕'}
+                      </button>
+                    </span>
                     <button className="roster-item" onClick={() => onSelect(selectedUid === u.uid ? null : u.uid)}>
                       <span className="roster-main">
                         <span className="roster-name">

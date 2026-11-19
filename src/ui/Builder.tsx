@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { loadPref, savePref } from '../data/storage.ts';
 import { Resizer } from './Resizer.tsx';
+import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 import type { DataIndex } from '../shared/types.ts';
 import { loadFaction } from '../data/load.ts';
 import { FactionIndex } from '../model/faction.ts';
@@ -8,7 +9,7 @@ import { battleSize, newId, type ArmyList } from '../model/list.ts';
 import { listPoints } from '../model/points.ts';
 import { dpTotal } from '../model/rules.ts';
 import { validateList } from '../model/validate.ts';
-import { addUnit } from '../model/edit.ts';
+import { addUnit, duplicateUnit, removeUnit } from '../model/edit.ts';
 import { exportListText, downloadText, safeFilename } from '../export/text.ts';
 import { ArmySetup } from './ArmySetup.tsx';
 import { Roster } from './Roster.tsx';
@@ -89,12 +90,12 @@ export function Builder({ list, index, onChange, onClose }: Props) {
         <span className={`stat ${points > size.points ? 'bad' : ''}`}><b>{points}</b> / {size.points} pts</span>
         <span className="stat"><b>{dp}</b> DP</span>
         <span className={`stat ${errors ? 'bad' : 'good'}`}>{errors ? `${errors} problem${errors === 1 ? '' : 's'}` : 'Legal'}</span>
+        <ThemeSwitcher />
         <button className="primary" onClick={() => downloadText(safeFilename(list.name), exportListText(list, f))}>Export .txt</button>
       </header>
 
       <div className="builder" style={{ '--left-w': `${widths.left}px`, '--right-w': `${widths.right}px` } as CSSProperties}>
         <aside className="col left">
-          <ArmySetup list={list} f={f} onChange={onChange} />
           <UnitBrowser
             list={list}
             f={f}
@@ -113,7 +114,22 @@ export function Builder({ list, index, onChange, onClose }: Props) {
 
         <section className="col">
           <IssuesPanel issues={issues} onSelect={setSelectedUid} />
-          <Roster list={list} f={f} issues={issues} selectedUid={selectedUid} onSelect={setSelectedUid} />
+          <Roster
+            list={list}
+            f={f}
+            issues={issues}
+            selectedUid={selectedUid}
+            onSelect={setSelectedUid}
+            onDuplicate={(uid) => {
+              const copy = newId();
+              onChange((l) => duplicateUnit(l, uid, copy).list);
+              setSelectedUid(copy);
+            }}
+            onRemove={(uid) => {
+              onChange((l) => removeUnit(l, uid));
+              if (selectedUid === uid) setSelectedUid(null);
+            }}
+          />
         </section>
 
         <Resizer
@@ -122,6 +138,7 @@ export function Builder({ list, index, onChange, onClose }: Props) {
           onCommit={(w) => savePref('columnWidths', { ...widths, right: w })}
         />
         <aside className="col side">
+          <ArmySetup list={list} f={f} onChange={onChange} />
           {selected ? (
             <UnitEditor
               key={selected.uid}

@@ -18,23 +18,114 @@
   font-size: 15px;
   line-height: 1.45;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #141416;
-    --panel: #1d1d20;
-    --fg: #ececee;
-    --muted: #9c9ca3;
-    --line: #2e2e33;
-    --line-strong: #44444a;
-    --accent: #d0675a;
-    --accent-fg: #1a0b08;
-    --accent-soft: #3a211d;
-    --good: #7fc58b;
-    --bad: #f2867c;
-    --warn: #f0b060;
-    --tag: #2a2a2f;
-    color-scheme: dark;
-  }
+/* Dark palette. data-theme is always set to the resolved theme by index.html / src/theme.ts. */
+:root[data-theme='dark'] {
+  --bg: #141416;
+  --panel: #1d1d20;
+  --fg: #ececee;
+  --muted: #9c9ca3;
+  --line: #2e2e33;
+  --line-strong: #44444a;
+  --accent: #d0675a;
+  --accent-fg: #1a0b08;
+  --accent-soft: #3a211d;
+  --good: #7fc58b;
+  --bad: #f2867c;
+  --warn: #f0b060;
+  --tag: #2a2a2f;
+  color-scheme: dark;
+}
+
+/* ---- Named themes: same variables, different palettes ---- */
+
+/* Codex Blue: deep blue, gold trim */
+:root[data-theme='codex-blue'] {
+  --bg: #0c1424; --panel: #13203a; --fg: #e8eef9; --muted: #9fb0cf;
+  --line: #22355a; --line-strong: #34507f;
+  --accent: #e0b44c; --accent-fg: #1a1404; --accent-soft: #1f3a6b;
+  --good: #8bd49b; --bad: #ff8f80; --warn: #f2c66a; --tag: #1b2c4d;
+  color-scheme: dark;
+}
+
+/* Machine Cult: rust-red robes, brass */
+:root[data-theme='machine-cult'] {
+  --bg: #170d0b; --panel: #221310; --fg: #f3e5d8; --muted: #b89d8a;
+  --line: #3a221d; --line-strong: #57342b;
+  --accent: #d7a548; --accent-fg: #1b1305; --accent-soft: #4a1d17;
+  --good: #9ccf8a; --bad: #ff8a78; --warn: #f0c060; --tag: #321c18;
+  color-scheme: dark;
+}
+
+/* Red Thirst: crimson, gold */
+:root[data-theme='red-thirst'] {
+  --bg: #170a0c; --panel: #231014; --fg: #f6e7e7; --muted: #bf9da1;
+  --line: #3e1a20; --line-strong: #5f2a32;
+  --accent: #e8bb52; --accent-fg: #1c1305; --accent-soft: #551b23;
+  --good: #8fd39d; --bad: #ff9a8a; --warn: #f2c66a; --tag: #34161b;
+  color-scheme: dark;
+}
+
+/* Siege Masters: parchment yellow and black (light) */
+:root[data-theme='siege-masters'] {
+  --bg: #f6efd2; --panel: #fffbe9; --fg: #1d1a10; --muted: #6a6247;
+  --line: #e4d8aa; --line-strong: #cfbf85;
+  --accent: #1d1a10; --accent-fg: #f7d23e; --accent-soft: #f4dd7c;
+  --good: #2f6b3a; --bad: #b3261e; --warn: #8a5300; --tag: #efe4b8;
+  color-scheme: light;
+}
+
+/* Flak & Khaki: field-manual khaki, olive drab (light) */
+:root[data-theme='flak-and-khaki'] {
+  --bg: #ebe5d0; --panel: #f8f4e4; --fg: #22221a; --muted: #67644f;
+  --line: #d8cfb1; --line-strong: #c2b78f;
+  --accent: #4b5a2b; --accent-fg: #f5f2e2; --accent-soft: #dce2c2;
+  --good: #2f6b3a; --bad: #b3261e; --warn: #8a5300; --tag: #e5dec4;
+  color-scheme: light;
+}
+
+/* Bolter & Prayer: black armour, bone, blood red */
+:root[data-theme='bolter-and-prayer'] {
+  --bg: #0f0e0e; --panel: #191717; --fg: #f1ebe0; --muted: #aaa196;
+  --line: #2b2727; --line-strong: #443d3c;
+  --accent: #d0283a; --accent-fg: #fff4ee; --accent-soft: #3d1518;
+  --good: #8fd39d; --bad: #ff8a7a; --warn: #f2c66a; --tag: #252121;
+  color-scheme: dark;
+}
+
+/* Spirit Stone: deep sea teal, wraithbone, glowing gem */
+:root[data-theme='spirit-stone'] {
+  --bg: #071518; --panel: #0d2126; --fg: #e3f2f0; --muted: #93b3b1;
+  --line: #17353b; --line-strong: #245057;
+  --accent: #ff6f5e; --accent-fg: #210806; --accent-soft: #123c42;
+  --good: #8fe0b0; --bad: #ff9a8a; --warn: #f2c66a; --tag: #112d33;
+  color-scheme: dark;
+}
+
+/* Greater Good: clean white plating, ochre (light) */
+:root[data-theme='greater-good'] {
+  --bg: #f1ede6; --panel: #ffffff; --fg: #1f2328; --muted: #646d77;
+  --line: #e3ddd0; --line-strong: #cbc1aa;
+  --accent: #b5641a; --accent-fg: #ffffff; --accent-soft: #f6e0c6;
+  --good: #2f6b3a; --bad: #b3261e; --warn: #8a5300; --tag: #ece6da;
+  color-scheme: light;
+}
+
+/* Tomb World: living-metal black, gauss green */
+:root[data-theme='tomb-world'] {
+  --bg: #0a0d0b; --panel: #111814; --fg: #dcefe1; --muted: #8ea997;
+  --line: #1e2b23; --line-strong: #2e4336;
+  --accent: #45e08c; --accent-fg: #03140a; --accent-soft: #123623;
+  --good: #45e08c; --bad: #ff8a7a; --warn: #e8d36a; --tag: #17231c;
+  color-scheme: dark;
+}
+
+/* Grandfather's Garden: corroded bone, sickly green */
+:root[data-theme='grandfathers-garden'] {
+  --bg: #13150e; --panel: #1b1e14; --fg: #e6e7d2; --muted: #a5a888;
+  --line: #2c3020; --line-strong: #43492f;
+  --accent: #b5c24c; --accent-fg: #13150a; --accent-soft: #2f3719;
+  --good: #a7d68a; --bad: #ff9580; --warn: #e9c768; --tag: #24281a;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -235,3 +326,51 @@ dl.summary dd { margin: 0; }
 .roster-gear { display: flex; flex-direction: column; gap: 1px; margin-top: 5px; font-size: 0.8rem; color: var(--muted); }
 .gear-label { color: var(--fg); }
 .gear-changed { color: var(--fg); font-weight: 600; }
+
+/* Collapsible groups in Add units */
+.group-head { display: flex; align-items: baseline; gap: 6px; width: 100%; background: none; border: none; padding: 4px 0; margin-top: 8px; text-align: left; border-bottom: 1px solid var(--line); border-radius: 0; }
+.group-head h3 { margin: 0; flex: 1; }
+.group-head:hover h3 { color: var(--fg); }
+.group-head .caret { width: 1em; color: var(--muted); }
+.browser-expand { margin: 6px 0 0; text-align: right; }
+
+/* Theme switcher */
+.theme-switcher { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.theme-switcher select { font-size: 0.85rem; padding: 3px 6px; }
+
+/* Home header and points totals */
+.page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.list-points { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.list-points.bad { color: var(--bad); }
+
+/* Duplicate / remove buttons on unit cards */
+.roster li { position: relative; }
+.roster-actions { position: absolute; right: 8px; bottom: 6px; z-index: 1; display: flex; gap: 4px; }
+.roster-act {
+  min-width: 26px; height: 26px; padding: 0 6px; font-size: 0.9rem; line-height: 1;
+  color: var(--muted); background: var(--panel); opacity: 0.55;
+}
+.roster li:hover .roster-act, .roster-act:focus-visible, .roster-act.armed { opacity: 1; }
+.roster-act:hover { color: var(--fg); }
+.roster-act.remove:hover { color: var(--bad); border-color: var(--bad); }
+.roster-act.remove.armed { color: var(--accent-fg); background: var(--bad); border-color: var(--bad); font-size: 0.8rem; font-weight: 600; }
+.roster-item { padding-right: 72px; }
+
+/* Datasheet sections: a small label and a soft divider between Profile / Weapons / Abilities / Unit */
+.ds-section { padding: 8px 0 6px; border-top: 1px solid var(--line); }
+.ds-section:first-child { border-top: none; padding-top: 2px; }
+.ds-label {
+  font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em;
+  color: var(--accent); margin-bottom: 2px;
+}
+.ds-section > p, .ds-section > .rules-text { margin: 4px 0; }
+table.stats thead th { background: var(--tag); }
+table.stats thead th:first-child { border-top-left-radius: 4px; }
+table.stats thead th:last-child { border-top-right-radius: 4px; }
+
+/* The preview opened inside Add units gets a light frame so it reads as one card */
+.datasheet.compact {
+  margin: 2px 0 10px; padding: 6px 10px 4px;
+  border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 6px;
+  background: var(--bg);
+}

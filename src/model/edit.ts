@@ -24,7 +24,15 @@ export function addUnit(list: ArmyList, ds: Datasheet, uid: string = newId()): {
 export function duplicateUnit(list: ArmyList, uid: string, newUid: string = newId()): { list: ArmyList; uid: string } {
   const src = list.units.find((u) => u.uid === uid);
   if (!src) return { list, uid };
-  const copy: ListUnit = { ...src, uid: newUid, isWarlord: false, enhancementId: null, attachedToUid: null };
+  const copy: ListUnit = {
+    ...src,
+    uid: newUid,
+    isWarlord: false,
+    enhancementId: null,
+    attachedToUid: null,
+    // Own copy of the choices, so the two units never share arrays.
+    wargear: Object.fromEntries(Object.entries(src.wargear ?? {}).map(([k, v]) => [k, [...v]])),
+  };
   const i = list.units.findIndex((u) => u.uid === uid);
   const units = [...list.units];
   units.splice(i + 1, 0, copy);

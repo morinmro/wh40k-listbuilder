@@ -3,7 +3,7 @@ import type { Datasheet } from '../shared/types.ts';
 import { datasheetChapter, type FactionIndex } from '../model/faction.ts';
 import type { ArmyList } from '../model/list.ts';
 import { copyLimit } from '../model/rules.ts';
-import { SECTIONS, sectionOf } from '../model/sections.ts';
+import { BROWSER_GROUPS, browserGroupOf } from '../model/sections.ts';
 import { loadPref, savePref } from '../data/storage.ts';
 import { DatasheetView } from './DatasheetView.tsx';
 
@@ -22,6 +22,12 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
   const [query, setQuery] = useState('');
   const [showLegends, setShowLegends] = useState(() => loadPref('showLegends', false));
   const [previewId, setPreviewId] = useState<string | null>(null);
+
+  const [collapsedGroups, setCollapsedGroupsState] = useState<string[]>(() => loadPref<string[]>('collapsedGroups', []));
+  const setCollapsedGroups = (groups: string[]) => {
+    setCollapsedGroupsState(groups);
+    savePref('collapsedGroups', groups);
+  };
 
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -60,13 +66,30 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
       </div>
 
       {visible.length === 0 && <p className="muted">No units match.</p>}
-      {SECTIONS.map((section) => {
-        const rows = visible.filter((d) => sectionOf(d) === section);
+      {visible.length > 0 && (
+        <div className="browser-expand small">
+          <button className="link" onClick={() => setCollapsedGroups([])}>Expand all</button>
+          {' · '}
+          <button className="link" onClick={() => setCollapsedGroups([...BROWSER_GROUPS])}>Collapse all</button>
+        </div>
+      )}
+      {BROWSER_GROUPS.map((group) => {
+        const rows = visible.filter((d) => browserGroupOf(d) === group);
         if (!rows.length) return null;
+        // While searching, every group with matches stays open so results are visible.
+        const open = !!q || !collapsedGroups.includes(group);
         return (
-          <div key={section} className="browser-section">
-            <h3>{section}</h3>
-            <ul className="browser-list">
+          <div key={group} className="browser-section">
+            <button
+              className="group-head"
+              aria-expanded={open}
+              onClick={() => setCollapsedGroups(open ? [...collapsedGroups, group] : collapsedGroups.filter((g) => g !== group))}
+            >
+              <span className="caret">{open ? '▾' : '▸'}</span>
+              <h3>{group}</h3>
+              <span className="muted small">{rows.length}</span>
+            </button>
+            {open && <ul className="browser-list">
               {rows.map((d) => {
                 const n = counts.get(d.id) ?? 0;
                 const limit = copyLimit(d);
@@ -86,7 +109,7 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
                   </li>
                 );
               })}
-            </ul>
+            </ul>}
           </div>
         );
       })}

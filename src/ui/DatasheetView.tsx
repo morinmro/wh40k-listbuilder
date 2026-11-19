@@ -45,6 +45,8 @@ export function DatasheetView({ ds, f, compact = false }: { ds: Datasheet; f: Fa
 
   return (
     <div className={`datasheet ${compact ? 'compact' : ''}`}>
+      <section className="ds-section">
+      <div className="ds-label">Profile</div>
       <div className="table-wrap">
         <table className="stats">
           <thead>
@@ -59,10 +61,19 @@ export function DatasheetView({ ds, f, compact = false }: { ds: Datasheet; f: Fa
           </tbody>
         </table>
       </div>
+      </section>
 
-      <Weapons title="Ranged" weapons={ds.weapons.filter((w) => w.type === 'Ranged')} />
-      <Weapons title="Melee" weapons={ds.weapons.filter((w) => w.type === 'Melee')} />
+      {ds.weapons.length > 0 && (
+        <section className="ds-section">
+          <div className="ds-label">Weapons</div>
+          <Weapons title="Ranged" weapons={ds.weapons.filter((w) => w.type === 'Ranged')} />
+          <Weapons title="Melee" weapons={ds.weapons.filter((w) => w.type === 'Melee')} />
+        </section>
+      )}
 
+      {(core.length > 0 || faction.length > 0 || other.length > 0) && (
+      <section className="ds-section">
+      <div className="ds-label">Abilities</div>
       {(core.length > 0 || faction.length > 0) && (
         <p className="small">
           {core.length > 0 && <><b>Core:</b> {core.map(abilityName).join(', ')}. </>}
@@ -76,8 +87,12 @@ export function DatasheetView({ ds, f, compact = false }: { ds: Datasheet; f: Fa
           <Html html={a.descriptionHtml} />
         </div>
       ))}
-      {compact && other.length > 0 && <p className="small"><b>Abilities:</b> {other.map(abilityName).join(', ')}</p>}
+      {compact && other.length > 0 && <p className="small"><b>Datasheet:</b> {other.map(abilityName).join(', ')}</p>}
+      </section>
+      )}
 
+      <section className="ds-section">
+      <div className="ds-label">Unit &amp; wargear</div>
       {ds.compositions.length > 0 && (
         <p className="small"><b>Unit composition:</b> {ds.compositions.map(describeComposition).join(' — or — ')}{ds.maxModels ? ` (max ${ds.maxModels} models)` : ''}</p>
       )}
@@ -92,6 +107,7 @@ export function DatasheetView({ ds, f, compact = false }: { ds: Datasheet; f: Fa
       {ds.isSupport && <p className="small"><b>Support Leader:</b> can join a unit that already has a Leader.</p>}
       {ds.mustBeWarlord && <p className="small"><b>Must be your Warlord.</b></p>}
       {ds.transportHtml && !compact && <div className="small"><b>Transport:</b> <Html html={ds.transportHtml} /></div>}
+      </section>
     </div>
   );
 }
