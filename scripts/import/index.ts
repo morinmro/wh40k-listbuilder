@@ -476,6 +476,37 @@ for (const r of stratagemsCsv) {
   list.push(s);
 }
 
+// ---------- Chapter detachments (Space Marines) ----------
+// No chapter field in the data: a detachment belongs to a chapter when its rules,
+// stratagems and enhancements mention exactly one chapter keyword.
+{
+  const fid = 'SM';
+  const base = new Set(['adeptus astartes', 'agents of the imperium']);
+  const chapterNames = [
+    ...new Set(
+      datasheets
+        .filter((d) => d.factionId === fid)
+        .flatMap((d) => d.keywords.filter((k) => k.isFaction && k.keyword && !base.has(k.keyword.toLowerCase())).map((k) => k.keyword)),
+    ),
+  ];
+  const strats = stratagemsByFaction.get(fid) ?? [];
+  const enh = enhancementsByFaction.get(fid) ?? [];
+  for (const d of detachmentsByFaction.get(fid) ?? []) {
+    if (d.isBoardingActions) continue;
+    const text = toPlainText(
+      [
+        d.legendHtml,
+        ...d.rules.map((r) => r.descriptionHtml),
+        ...strats.filter((s) => s.detachmentId === d.id).map((s) => s.descriptionHtml),
+        ...enh.filter((e) => e.detachmentId === d.id).map((e) => e.descriptionHtml),
+      ].join(' '),
+    ).toLowerCase();
+    const mentioned = chapterNames.filter((c) => text.includes(c.toLowerCase()));
+    d.chapter = mentioned.length === 1 ? mentioned[0]! : null;
+    if (d.chapter) report.note('Chapter detachments (from rules text)', `${d.name}: ${d.chapter}`);
+  }
+}
+
 // ---------- Write ----------
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(join(outDir, 'factions'), { recursive: true });

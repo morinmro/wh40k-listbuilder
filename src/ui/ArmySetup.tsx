@@ -77,14 +77,18 @@ export function ArmySetup({ list, f, onChange }: Props) {
         {f.matchedPlayDetachments.map((d) => {
           const on = list.detachmentIds.includes(d.id);
           const cost = detachmentDp(d, list.chapter);
+          const otherChapter = !!d.chapter && !!list.chapter && d.chapter !== list.chapter;
           return (
-            <li key={d.id} className={on ? 'on' : ''}>
+            <li key={d.id} className={`${on ? 'on' : ''} ${otherChapter ? 'other-chapter' : ''}`}>
               <label>
                 <input type="checkbox" checked={on} onChange={() => onChange((l) => toggleDetachment(l, f, d.id))} />
                 <span className="det-name">{d.name}</span>
                 <span className="badge">{cost} DP</span>
               </label>
-              <div className="muted small det-disp">{d.dispositions.join(' / ')}</div>
+              <div className="muted small det-disp">
+                {d.dispositions.join(' / ')}
+                {d.chapter && <span className="det-chapter"> · {d.chapter} only</span>}
+              </div>
               {on && d.rules.length > 0 && (
                 <details className="det-rules">
                   <summary>Detachment rule{d.rules.length > 1 ? 's' : ''}</summary>

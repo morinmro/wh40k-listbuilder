@@ -165,6 +165,6 @@ export function summaryRows(list: ArmyList, f: FactionIndex, opts: { combineIden
 }
 
 const abilityLabel = (f: FactionIndex) => (a: DatasheetAbility) => {
-  const def = a.abilityId ? f.data.abilities[a.abilityId] : undefined;
+  const def = a.abilityId ? f.abilities[a.abilityId] : undefined;
   return [a.name || def?.name, a.parameter].filter(Boolean).join(' ');
 };

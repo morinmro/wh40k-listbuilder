@@ -53,10 +53,10 @@ export function Roster({ list, f, issues, selectedUid, onSelect, onDuplicate, on
   return (
     <section className="card">
       <h2>Units <span className="muted small">{list.units.length}</span></h2>
-      {BROWSER_GROUPS.map((section) => {
+      {[...BROWSER_GROUPS, 'Allies'].map((section) => {
         const units = list.units.filter((u) => {
           const ds = f.datasheets.get(u.datasheetId);
-          return ds ? browserGroupOf(ds) === section : section === 'Other';
+          return ds ? (f.allyRuleOf(ds) ? 'Allies' : browserGroupOf(ds)) === section : section === 'Other';
         });
         if (!units.length) return null;
         return (
@@ -110,6 +110,7 @@ export function Roster({ list, f, issues, selectedUid, onSelect, onDuplicate, on
                         {u.isWarlord && <span className="tag warlord">Warlord</span>}
                         {ds?.isEpicHero && <span className="tag">Epic Hero</span>}
                         {ds?.isLegends && <span className="tag legends">Legends</span>}
+                        {ds && f.allyRuleOf(ds) && <span className="tag ally">Ally · {f.allyRuleOf(ds)!.name}</span>}
                         {enh && <span className="tag enh">{enh.name}</span>}
                         {u.attachedToUid && <span className="tag">→ {nameOf(u.attachedToUid)}</span>}
                         {leaders.length > 0 && <span className="tag">Led by {leaders.map((l) => nameOf(l.uid)).join(' + ')}</span>}

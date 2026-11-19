@@ -61,6 +61,9 @@ export function toggleDetachment(list: ArmyList, f: FactionIndex, detachmentId: 
     ...list,
     detachmentIds: has ? list.detachmentIds.filter((d) => d !== detachmentId) : [...list.detachmentIds, detachmentId],
   };
+  // Picking a chapter's detachment with no chapter chosen yet sets the chapter.
+  const det = f.detachments.get(detachmentId);
+  if (!has && det?.chapter && !list.chapter) next.chapter = det.chapter;
   const options = availableDispositions(next, f);
   // Keep the disposition if still offered; pick the only option if there's exactly one.
   if (!next.disposition || !options.includes(next.disposition)) next.disposition = options.length === 1 ? options[0]! : null;

@@ -282,6 +282,11 @@ export interface Detachment {
   dpOverrides: { keyword: string; dp: number }[];
   /** Force dispositions this detachment allows; the army picks exactly one. */
   dispositions: string[];
+  /**
+   * The chapter this detachment belongs to (Space Marines), when its rules, stratagems
+   * and enhancements mention exactly one chapter. null = open to any chapter.
+   */
+  chapter?: string | null;
   rules: DetachmentRule[];
 }
 

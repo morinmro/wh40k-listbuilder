@@ -13,14 +13,21 @@ interface Props {
   onAdd: (ds: Datasheet) => void;
 }
 
-function fromPoints(ds: Datasheet): number | null {
-  const sizes = ds.points[0]?.tiers[0]?.sizes ?? [];
+/** Cheapest price; allied Agents use their 'Assigned Agent' price when they have one. */
+export function allyPointsLabel(ds: Datasheet, ally: boolean): string | null {
+  return (ally && ds.points.find((p) => p.label && /assigned agent/i.test(p.label))?.label) || (ds.points[0]?.label ?? null);
+}
+
+function fromPoints(ds: Datasheet, ally = false): number | null {
+  const label = allyPointsLabel(ds, ally);
+  const sizes = (ds.points.find((p) => p.label === label) ?? ds.points[0])?.tiers[0]?.sizes ?? [];
   return sizes.length ? Math.min(...sizes.map((s) => s.cost)) : null;
 }
 
 export function UnitBrowser({ list, f, onAdd }: Props) {
   const [query, setQuery] = useState('');
   const [showLegends, setShowLegends] = useState(() => loadPref('showLegends', false));
+  const [showAllies, setShowAllies] = useState(() => loadPref('showAllies', true));
   const [previewId, setPreviewId] = useState<string | null>(null);
 
   const [collapsedGroups, setCollapsedGroupsState] = useState<string[]>(() => loadPref<string[]>('collapsedGroups', []));
@@ -36,6 +43,7 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
   }, [list.units]);
 
   const q = query.trim().toLowerCase();
+  const matches = (d: Datasheet) => (showLegends || !d.isLegends) && (!q || d.name.toLowerCase().includes(q) || d.keywords.some((k) => k.keyword.toLowerCase() === q));
   const visible = f.data.datasheets
     .filter((d) => showLegends || !d.isLegends)
     .filter((d) => {
@@ -46,6 +54,21 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
     .filter((d) => !q || d.name.toLowerCase().includes(q) || d.keywords.some((k) => k.keyword.toLowerCase() === q))
     .sort((a, b) => a.name.localeCompare(b.name));
   const hiddenLegends = showLegends ? 0 : f.data.datasheets.filter((d) => d.isLegends).length;
+
+  // Native groups, then one group per ally rule.
+  const groups: { key: string; title: string; hint?: string; ally: boolean; rows: Datasheet[] }[] = [
+    ...BROWSER_GROUPS.map((g) => ({ key: g as string, title: g as string, ally: false, rows: visible.filter((d) => browserGroupOf(d) === g) })),
+    ...(showAllies
+      ? f.allyGroups.map((ag) => ({
+          key: `Allies: ${ag.rule.name}`,
+          title: `Allies · ${ag.rule.name}`,
+          hint: ag.rule.limits(list.battleSize),
+          ally: true,
+          rows: ag.datasheets.filter(matches).sort((a, b) => a.name.localeCompare(b.name)),
+        }))
+      : []),
+  ].filter((g) => g.rows.length > 0);
+  const allyCount = f.allyGroups.reduce((s, g) => s + g.datasheets.length, 0);
 
   return (
     <section className="card browser">
@@ -63,37 +86,49 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
           />
           Show Legends{hiddenLegends ? ` (${hiddenLegends} hidden)` : ''}
         </label>
+        {f.allyGroups.length > 0 && (
+          <label className="toggle small">
+            <input
+              type="checkbox"
+              checked={showAllies}
+              onChange={(e) => {
+                setShowAllies(e.target.checked);
+                savePref('showAllies', e.target.checked);
+              }}
+            />
+            Show Allies{!showAllies && allyCount ? ` (${allyCount} hidden)` : ''}
+          </label>
+        )}
       </div>
 
-      {visible.length === 0 && <p className="muted">No units match.</p>}
-      {visible.length > 0 && (
+      {groups.length === 0 && <p className="muted">No units match.</p>}
+      {groups.length > 0 && (
         <div className="browser-expand small">
           <button className="link" onClick={() => setCollapsedGroups([])}>Expand all</button>
           {' · '}
-          <button className="link" onClick={() => setCollapsedGroups([...BROWSER_GROUPS])}>Collapse all</button>
+          <button className="link" onClick={() => setCollapsedGroups(groups.map((g) => g.key))}>Collapse all</button>
         </div>
       )}
-      {BROWSER_GROUPS.map((group) => {
-        const rows = visible.filter((d) => browserGroupOf(d) === group);
-        if (!rows.length) return null;
+      {groups.map(({ key: group, title, hint, ally, rows }) => {
         // While searching, every group with matches stays open so results are visible.
         const open = !!q || !collapsedGroups.includes(group);
         return (
-          <div key={group} className="browser-section">
+          <div key={group} className={`browser-section ${ally ? 'ally-group' : ''}`}>
             <button
               className="group-head"
               aria-expanded={open}
               onClick={() => setCollapsedGroups(open ? [...collapsedGroups, group] : collapsedGroups.filter((g) => g !== group))}
             >
               <span className="caret">{open ? '▾' : '▸'}</span>
-              <h3>{group}</h3>
+              <h3>{title}</h3>
               <span className="muted small">{rows.length}</span>
             </button>
+            {open && hint && <div className="muted small ally-hint">{hint}</div>}
             {open && <ul className="browser-list">
               {rows.map((d) => {
                 const n = counts.get(d.id) ?? 0;
                 const limit = copyLimit(d);
-                const pts = fromPoints(d);
+                const pts = fromPoints(d, ally);
                 return (
                   <li key={d.id}>
                     <div className="browser-row">

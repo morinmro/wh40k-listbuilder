@@ -89,5 +89,7 @@ tests/            Unit tests
 - [x] Plain-text export (.txt) in the official app's format
 - [x] Rules reference in the builder (datasheets, detachment rules, enhancements, stratagems)
 - [x] Wargear options with legality checks and per-item wargear costs
-- [ ] Verify the Space Marine chapter rules: choosing a chapter hides and flags other chapters' units; without a chapter, mixing chapters is flagged; chapter-only detachments (e.g. Champions of Fenris) aren't restricted yet
-- Later: allies, import, more export formats, saved list versions, list comparison, collection tracking
+- [x] Allies: Assigned Agents, Freeblades, Dreadblades and Daemonic Pact, with their limits
+- [x] Chapter-only detachments (detected from their rules text)
+- [ ] Verify the Space Marine chapter rules: choosing a chapter hides and flags other chapters' units; without a chapter, mixing chapters is flagged; a chapter detachment needs its chapter. Saga of the Beastslayer, Blade of Ultramar, Medusa's Wrath and Shadowmark Talon name no chapter in their rules, so they are open to any chapter
+- Later: data-change warnings for saved lists, more export formats, saved list versions, list comparison, collection tracking

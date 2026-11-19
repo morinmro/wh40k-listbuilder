@@ -590,3 +590,11 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
 .ps-summary tr.ps-sub td { border-bottom-color: transparent; }
 .ps-profile { font-size: 0.82em; color: var(--ink-muted); }
 .ps-summary th.models, .ps-summary td.models { width: 4.2em; }
+
+/* Chapter-only detachments */
+.det-chapter { font-style: italic; }
+.detachments li.other-chapter:not(.on) { opacity: 0.45; }
+
+/* Allies */
+.ally-hint { margin: 2px 0 4px 1.6em; }
+.tag.ally { color: var(--fg); border: 1px dashed var(--line-strong); background: transparent; }

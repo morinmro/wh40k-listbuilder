@@ -5,7 +5,7 @@ import type { DataIndex } from '../shared/types.ts';
 import { BATTLE_SIZES, battleSize, newId, newList, type ArmyList, type BattleSizePoints } from '../model/list.ts';
 import { FactionIndex } from '../model/faction.ts';
 import { listPoints } from '../model/points.ts';
-import { loadFaction } from '../data/load.ts';
+import { loadFactionIndex } from '../data/load.ts';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 import { Motto } from './Motto.tsx';
 
@@ -26,7 +26,7 @@ function useListPoints(lists: ArmyList[]): Map<string, number | null> {
   useEffect(() => {
     let live = true;
     const ids = factionIds ? factionIds.split(',') : [];
-    Promise.all(ids.map((id) => loadFaction(id).then((d) => [id, new FactionIndex(d)] as const).catch(() => [id, null] as const)))
+    Promise.all(ids.map((id) => loadFactionIndex(id).then((fi) => [id, fi] as const).catch(() => [id, null] as const)))
       .then((pairs) => live && setByFaction(new Map(pairs)));
     return () => {
       live = false;

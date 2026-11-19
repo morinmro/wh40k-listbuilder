@@ -38,7 +38,7 @@ export function DatasheetView({ ds, f, compact = false }: { ds: Datasheet; f: Fa
   const faction = ds.abilities.filter((a) => a.type === 'Faction');
   const other = ds.abilities.filter((a) => a.type !== 'Core' && a.type !== 'Faction');
   const abilityName = (a: (typeof ds.abilities)[number]) => {
-    const def = a.abilityId ? f.data.abilities[a.abilityId] : undefined;
+    const def = a.abilityId ? f.abilities[a.abilityId] : undefined;
     return [a.name || def?.name, a.parameter].filter(Boolean).join(' ');
   };
   const leads = ds.leads.map((id) => f.datasheets.get(id)?.name).filter(Boolean);

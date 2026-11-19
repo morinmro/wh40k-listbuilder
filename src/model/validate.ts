@@ -1,4 +1,9 @@
-import type { ArmyList } from './list.ts';
+import type { ArmyList, ListUnit } from './list.ts';
+import type { Datasheet } from '../shared/types.ts';
+import {
+  AGENT_LIMITS, PACT_GODS, PACT_POINTS, agentCategory, datasheetHasKeyword, isArmiger, isTitanic, isWarDog,
+  type AllyRule, type AllyRuleId,
+} from './allies.ts';
 import { battleSize, DP_HARD_CAP } from './list.ts';
 import { datasheetChapter, type FactionIndex } from './faction.ts';
 import { listPoints, unitPoints, sizeChoices } from './points.ts';
@@ -38,6 +43,16 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
   const dp = dpTotal(list, f);
   if (dets.length === 0) add('error', 'no-detachment', 'Choose at least one detachment.');
   for (const d of dets) if (d.isBoardingActions) add('error', 'boarding-actions', `${d.name} is a Boarding Actions detachment, not matched play.`);
+  for (const d of dets) {
+    if (!d.chapter || d.chapter === list.chapter) continue;
+    add(
+      'error',
+      'chapter-detachment',
+      list.chapter
+        ? `${d.name} is a ${d.chapter} detachment, but this army is ${list.chapter}.`
+        : `${d.name} is a ${d.chapter} detachment: choose ${d.chapter} as your chapter.`,
+    );
+  }
   if (dp > DP_HARD_CAP) {
     add('error', 'dp-over', `Detachments cost ${dp} DP; no army can exceed ${DP_HARD_CAP} DP.`);
   } else if (dp > size.maxDp && !(size.singleDetachmentMayExceed && dets.length === 1)) {
@@ -138,6 +153,9 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
     if (used.size > 1) add('error', 'mixed-chapters', `Units from several chapters (${[...used].join(', ')}). Choose one chapter.`);
   }
 
+  // ----- Allies -----
+  validateAllies(list, f, add);
+
   // ----- Warlord -----
   const warlords = list.units.filter((u) => u.isWarlord);
   const forced = list.units.filter((u) => f.datasheets.get(u.datasheetId)?.mustBeWarlord);
@@ -161,4 +179,78 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
   }
 
   return issues;
+}
+
+type AddIssue = (severity: Severity, code: string, message: string, unitUid?: string) => void;
+
+/** Checks for units included through an ally rule (see model/allies.ts). */
+function validateAllies(list: ArmyList, f: FactionIndex, add: AddIssue): void {
+  const byRule = new Map<AllyRuleId, { rule: AllyRule; units: { u: ListUnit; ds: Datasheet }[] }>();
+  for (const u of list.units) {
+    const ds = f.datasheets.get(u.datasheetId);
+    const rule = ds ? f.allyRuleOf(ds) : null;
+    if (!ds || !rule) continue;
+    let entry = byRule.get(rule.id);
+    if (!entry) byRule.set(rule.id, (entry = { rule, units: [] }));
+    entry.units.push({ u, ds });
+  }
+  if (!byRule.size) return;
+  const allUnits = list.units.map((u) => f.datasheets.get(u.datasheetId)).filter((d): d is Datasheet => !!d);
+
+  for (const { rule, units } of byRule.values()) {
+    // Every other model in the army needs the rule's keyword (the allies it brings in
+    // don't: daemons included through the Pact aren't Heretic Astartes themselves).
+    const brought = new Set(units.map(({ ds }) => ds.id));
+    const lacking = [...new Set(allUnits.filter((d) => !brought.has(d.id) && !rule.requires.some((kw) => datasheetHasKeyword(d, kw))).map((d) => d.name))];
+    if (lacking.length) {
+      const kws = rule.requires.map((k) => k.toUpperCase()).join(' or ');
+      add('error', 'ally-keyword', `${rule.name} need every model in your army to have the ${kws} keyword; ${lacking.slice(0, 3).join(', ')}${lacking.length > 3 ? '…' : ''} ${lacking.length === 1 ? "doesn't" : "don't"}.`);
+    }
+
+    if (rule.noWarlordOrEnhancements) {
+      for (const { u, ds } of units) {
+        if (u.isWarlord) add('error', 'ally-warlord', `${ds.name} is included through ${rule.name}, so it can't be your Warlord.`, u.uid);
+        if (u.enhancementId) add('error', 'ally-enhancement', `${ds.name} is included through ${rule.name}, so it can't take an enhancement.`, u.uid);
+      }
+    }
+
+    switch (rule.id) {
+      case 'agents': {
+        const limits = AGENT_LIMITS[list.battleSize] ?? AGENT_LIMITS[2000]!;
+        for (const cat of ['Retinue', 'Character', 'Requisitioned'] as const) {
+          const n = units.filter(({ ds }) => agentCategory(ds) === cat).length;
+          if (n > limits[cat]) add('error', 'ally-agents', `Assigned Agents: ${n} ${cat} units; ${battleSize(list.battleSize).name} allows ${limits[cat]}.`);
+        }
+        for (const { u, ds } of units) {
+          if (agentCategory(ds) === 'Dedicated Transport') {
+            add('warning', 'ally-agent-transport', `${ds.name} (Assigned Agent) must start the battle with a unit embarked, or it counts as destroyed.`, u.uid);
+          }
+        }
+        break;
+      }
+      case 'freeblades':
+      case 'dreadblades': {
+        const small = rule.id === 'freeblades' ? isArmiger : isWarDog;
+        const smallName = rule.id === 'freeblades' ? 'Armigers' : 'War Dogs';
+        const titanic = units.filter(({ ds }) => isTitanic(ds)).length;
+        const smalls = units.filter(({ ds }) => small(ds)).length;
+        if (titanic > 1) add('error', 'ally-knights', `${rule.name}: ${titanic} Titanic models; only 1 is allowed.`);
+        if (smalls > 3) add('error', 'ally-knights', `${rule.name}: ${smalls} ${smallName}; up to 3 are allowed.`);
+        if (titanic && smalls) add('error', 'ally-knights', `${rule.name}: take either 1 Titanic model or up to 3 ${smallName}, not both.`);
+        break;
+      }
+      case 'pact': {
+        const cap = PACT_POINTS[list.battleSize] ?? 500;
+        const pts = units.reduce((s, { u }) => s + unitPoints(list, u, f).total, 0);
+        if (pts > cap) add('error', 'ally-pact-points', `Daemonic Pact: ${pts} pts of daemons; ${battleSize(list.battleSize).name} allows up to ${cap}.`);
+        for (const god of PACT_GODS) {
+          const withGod = units.filter(({ ds }) => datasheetHasKeyword(ds, god));
+          const battleline = withGod.filter(({ ds }) => ds.isBattleline).length;
+          const others = withGod.length - battleline;
+          if (others > battleline) add('error', 'ally-pact-ratio', `Daemonic Pact: ${others} non-Battleline ${god} units but only ${battleline} Battleline ${god} unit${battleline === 1 ? '' : 's'}.`);
+        }
+        break;
+      }
+    }
+  }
 }

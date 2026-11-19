@@ -4,18 +4,18 @@ import { Resizer } from './Resizer.tsx';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 import { Motto } from './Motto.tsx';
 import type { DataIndex } from '../shared/types.ts';
-import { loadFaction } from '../data/load.ts';
+import { loadFactionIndex } from '../data/load.ts';
 import { FactionIndex } from '../model/faction.ts';
 import { battleSize, newId, type ArmyList } from '../model/list.ts';
 import { listPoints } from '../model/points.ts';
 import { dpTotal } from '../model/rules.ts';
 import { validateList } from '../model/validate.ts';
-import { addUnit, duplicateUnit, removeUnit } from '../model/edit.ts';
+import { addUnit, duplicateUnit, removeUnit, updateUnit } from '../model/edit.ts';
 import { ExportMenu } from './ExportMenu.tsx';
 import { PrintView } from './PrintView.tsx';
 import { ArmySetup } from './ArmySetup.tsx';
 import { Roster } from './Roster.tsx';
-import { UnitBrowser } from './UnitBrowser.tsx';
+import { UnitBrowser, allyPointsLabel } from './UnitBrowser.tsx';
 import { UnitEditor } from './UnitEditor.tsx';
 import { RulesPanel } from './RulesPanel.tsx';
 import { IssuesButton } from './IssuesPanel.tsx';
@@ -54,8 +54,8 @@ export function Builder({ list, index, onChange, onClose }: Props) {
   useEffect(() => {
     let live = true;
     setFs({ status: 'loading' });
-    loadFaction(list.factionId)
-      .then((data) => live && setFs({ status: 'ok', f: new FactionIndex(data) }))
+    loadFactionIndex(list.factionId)
+      .then((f) => live && setFs({ status: 'ok', f }))
       .catch((e: unknown) => live && setFs({ status: 'error', message: String(e) }));
     return () => {
       live = false;
@@ -110,7 +110,12 @@ export function Builder({ list, index, onChange, onClose }: Props) {
             f={f}
             onAdd={(ds) => {
               const uid = newId();
-              onChange((l) => addUnit(l, ds, uid).list);
+              const ally = !!f.allyRuleOf(ds);
+              onChange((l) => {
+                const added = addUnit(l, ds, uid).list;
+                // Allies use their ally price (e.g. "Assigned Agent") and are never auto-made Warlord.
+                return ally ? updateUnit(added, uid, { pointsLabel: allyPointsLabel(ds, true), isWarlord: false }) : added;
+              });
               setSelectedUid(uid);
             }}
           />
