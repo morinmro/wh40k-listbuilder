@@ -1,0 +1,6 @@
+# Normalise line endings in the repo; check out with the platform's default.
+* text=auto
+
+# Shell hooks must keep LF endings or they fail to run.
+.githooks/* text eol=lf
+*.sh text eol=lf

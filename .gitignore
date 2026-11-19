@@ -1,0 +1,22 @@
+# --- Games Workshop content: NEVER commit ---
+# Raw data extracts (supply your own; see README)
+/source-data/
+# Data generated from the extracts by `npm run import-data`
+/public/data/
+# Import reports quote unit names and rules text
+/reports/
+# Any stray copies of extract files or rulebooks
+*.csv
+*.xlsx
+*.pdf
+
+# --- Tooling ---
+node_modules/
+dist/
+coverage/
+*.log
+.vite/
+.DS_Store
+Thumbs.db
+.env
+.env.*

@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import type { Datasheet, WargearOption } from '../src/shared/types.ts';
+import { parseWargearOption } from '../scripts/import/wargear.ts';
+import { unitLoadout, optionMax, defaultLoadout } from '../src/model/wargear.ts';
+import type { ListUnit } from '../src/model/list.ts';
+
+// Synthetic sentences in the shapes the data uses; no Games Workshop text.
+
+const parts = ['Squad Boss', 'Troopers'];
+const p = (html: string, names = parts) => parseWargearOption(1, html, names);
+const ul = (...items: string[]) => `<ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
+
+describe('parseWargearOption', () => {
+  it('reads "This model\'s X can be replaced with 1 Y"', () => {
+    const o = p("This model’s widget gun can be replaced with 1 doom blaster.", ['Walker']);
+    expect(o).toMatchObject({ kind: 'choice', target: null, limit: { kind: 'each' }, replaces: [{ n: 1, name: 'widget gun' }], choices: [[{ n: 1, name: 'doom blaster' }]] });
+  });
+  it('reads a named model with a list of choices', () => {
+    const o = p(`The Squad Boss can have their pistol replaced with one of the following:${ul('1 axe', '1 blade and 1 shield')}`);
+    expect(o.target).toBe('Squad Boss');
+    expect(o.choices).toEqual([[{ n: 1, name: 'axe' }], [{ n: 1, name: 'blade' }, { n: 1, name: 'shield' }]]);
+  });
+  it('reads "For every N models" limits', () => {
+    const o = p("For every 5 models in this unit, 1 Trooper’s rifle can be replaced with 1 flamer.");
+    expect(o).toMatchObject({ target: 'Troopers', limit: { kind: 'perModels', per: 5, n: 1 }, replaces: [{ name: 'rifle' }] });
+    expect(p('For every 5 models in this unit, up to 2 Troopers can each have their rifle replaced with 1 flamer.').limit).toEqual({ kind: 'perModels', per: 5, n: 2 });
+  });
+  it('reads "Up to N", "Any number of" and "All models"', () => {
+    expect(p('Up to 2 Troopers can each have their rifle replaced with 1 melta.').limit).toEqual({ kind: 'upTo', n: 2 });
+    expect(p('Any number of models can each be equipped with 1 knife.')).toMatchObject({ limit: { kind: 'each' }, replaces: [], target: null });
+    expect(p('All models in this unit can each have their rifle replaced with 1 carbine.').limit).toEqual({ kind: 'all' });
+  });
+  it('reads unit-level gear', () => {
+    expect(p('For every 5 models in this unit, it can have 1 shrine token.')).toMatchObject({ unitLevel: true, limit: { kind: 'perModels', per: 5, n: 1 }, choices: [[{ n: 1, name: 'shrine token' }]] });
+  });
+  it('reads per-item replacement and multi-pick lists', () => {
+    expect(p(`Each model can have each cannon it is equipped with replaced with one of the following:${ul('1 laser', '1 rocket')}`, ['Walkers']).limit).toEqual({ kind: 'eachItem' });
+    const multi = p(`Any number of models can each be equipped with up to two of the following, but cannot take duplicates:${ul('1 drone', '1 pod')}`, ['Suits']);
+    expect(multi).toMatchObject({ picksPerModel: 2, noDuplicates: true });
+  });
+  it('treats "None" and footnotes as notes', () => {
+    expect(p('None.').kind).toBe('note');
+    expect(p("* That model's rifle cannot be replaced.").kind).toBe('note');
+  });
+});
+
+function ds(over: Partial<Datasheet>): Datasheet {
+  return {
+    id: 'x', name: 'Squad', factionId: 'X', sourceId: 's', isLegends: false, role: '', slug: 'x',
+    isCharacter: false, isEpicHero: false, isBattleline: false, isSupport: false, mustBeWarlord: false,
+    loadoutHtml: '', transportHtml: '', leaderHeadHtml: '', leaderFooterHtml: '', damaged: null, models: [],
+    compositions: [[{ line: 1, min: 1, max: 1, name: 'Squad Boss' }, { line: 2, min: 4, max: 9, name: 'Troopers' }]],
+    maxModels: null, compositionNotes: [], points: [], wargearCosts: [], options: [], wargearOptions: [],
+    weapons: [], abilities: [], keywords: [], leads: [], acceptsLeadersOf: [], joinsAlongside: null, extraLeaders: null,
+    enhancementIds: [], detachmentAbilityIds: [], stratagemIds: [],
+    ...over,
+  };
+}
+const unit = (models: number, wargear: Record<string, number[]> = {}): ListUnit => ({
+  uid: 'u', datasheetId: 'x', pointsLabel: null, models, compositionIndex: 0, enhancementId: null, attachedToUid: null, isWarlord: false, wargear,
+});
+const opt = (line: number, html: string) => ({ ...parseWargearOption(line, html, parts), line }) as WargearOption;
+
+const squad = ds({
+  loadoutHtml: 'The Squad Boss is equipped with: pistol; blade. Every Trooper is equipped with: rifle; knife.',
+  wargearOptions: [
+    opt(1, `The Squad Boss can have their pistol replaced with one of the following:${ul('1 axe', '1 plasma pistol')}`),
+    opt(2, 'For every 5 models in this unit, 1 Trooper’s rifle can be replaced with 1 flamer.'),
+    opt(3, 'For every 5 models in this unit, it can have 1 shrine token.'),
+  ],
+  wargearCosts: [{ name: 'Flamer', cost: 5 }],
+});
+const gear = (lo: ReturnType<typeof unitLoadout>, part: number) =>
+  Object.fromEntries([...lo.parts[part]!.gear.values()].map((g) => [g.name, g.n]));
+
+describe('unitLoadout', () => {
+  it('builds the default loadout per model type', () => {
+    const lo = unitLoadout(squad, unit(10));
+    expect(lo.parts.map((x) => [x.name, x.count])).toEqual([['Squad Boss', 1], ['Trooper', 9]]);
+    expect(gear(lo, 1)).toEqual({ Rifle: 9, Knife: 9 });
+    expect(lo.problems).toEqual([]);
+  });
+  it('applies replacements, unit gear and per-item costs', () => {
+    const lo = unitLoadout(squad, unit(10, { 1: [0, 1], 2: [2], 3: [2] }));
+    expect(gear(lo, 0)).toEqual({ 'Plasma pistol': 1, Blade: 1 });
+    expect(gear(lo, 1)).toEqual({ Rifle: 7, Knife: 9, Flamer: 2 });
+    expect([...lo.unitGear.values()]).toEqual([{ name: 'Shrine token', n: 2 }]);
+    expect(lo.wargearPoints).toBe(10);
+    expect(lo.problems).toEqual([]);
+  });
+  it('flags taking more than the limit', () => {
+    expect(unitLoadout(squad, unit(5, { 2: [2] })).problems[0]).toMatch(/at most 1/);
+    expect(unitLoadout(squad, unit(5, { 1: [1, 1] })).problems[0]).toMatch(/at most 1/);
+  });
+  it('handles "1 other", "every other model", two-type lines and absent optional models', () => {
+    const d = ds({
+      compositions: [[{ line: 1, min: 1, max: 1, name: 'Boss' }, { line: 2, min: 4, max: 4, name: 'Grunts' }, { line: 3, min: 0, max: 1, name: 'Mystic' }]],
+      loadoutHtml: 'Every Grunt and Boss is equipped with: knife. 1 Grunt is equipped with: big gun. Every other model is equipped with: rifle. A Mystic is equipped with: staff.',
+    });
+    const lo = unitLoadout(d, { ...unit(5), datasheetId: 'x' });
+    expect(lo.parts.map((x) => [x.name, Object.fromEntries([...x.gear.values()].map((g) => [g.name, g.n]))])).toEqual([
+      ['Boss', { Knife: 1, Rifle: 1 }],
+      ['Grunt', { Knife: 4, 'Big gun': 1, Rifle: 3 }],
+    ]);
+  });
+  it('matches item names loosely (spacing, near-names)', () => {
+    const d = ds({
+      compositions: [[{ line: 1, min: 1, max: 1, name: 'Captain' }]],
+      loadoutHtml: 'This model is equipped with: las pistol; chainsword.',
+      wargearOptions: [
+        { ...opt(1, 'This model’s laspistol can be replaced with 1 plasma pistol.'), target: null },
+        { ...opt(2, 'This model’s Astartes chainsword can be replaced with 1 power fist.'), target: null },
+      ],
+    });
+    const lo = unitLoadout(d, { ...unit(1, { 1: [1], 2: [1] }) });
+    expect(lo.problems).toEqual([]);
+    expect([...lo.parts[0]!.gear.values()].map((g) => g.name).sort()).toEqual(['Plasma pistol', 'Power fist']);
+  });
+  it('computes limits from unit size', () => {
+    const parts10 = defaultLoadout(squad, 0, 10);
+    expect(squad.wargearOptions.map((o) => optionMax(o, parts10, 10))).toEqual([1, 2, 2]);
+  });
+});

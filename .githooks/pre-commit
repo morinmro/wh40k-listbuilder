@@ -1,0 +1,13 @@
+#!/bin/sh
+# Refuse commits that stage Games Workshop content.
+# This backs up .gitignore, which `git add -f` can bypass.
+
+blocked=$(git diff --cached --name-only --diff-filter=ACMR | grep -E -i '^(source-data/|public/data/|reports/)|\.(csv|xlsx|pdf)$')
+
+if [ -n "$blocked" ]; then
+  echo "pre-commit: refusing to commit Games Workshop data:" >&2
+  echo "$blocked" | sed 's/^/  /' >&2
+  echo "Unstage them with: git restore --staged <path>" >&2
+  exit 1
+fi
+exit 0

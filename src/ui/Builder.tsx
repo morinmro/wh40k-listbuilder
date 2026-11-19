@@ -1,0 +1,146 @@
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { loadPref, savePref } from '../data/storage.ts';
+import { Resizer } from './Resizer.tsx';
+import type { DataIndex } from '../shared/types.ts';
+import { loadFaction } from '../data/load.ts';
+import { FactionIndex } from '../model/faction.ts';
+import { battleSize, newId, type ArmyList } from '../model/list.ts';
+import { listPoints } from '../model/points.ts';
+import { dpTotal } from '../model/rules.ts';
+import { validateList } from '../model/validate.ts';
+import { addUnit } from '../model/edit.ts';
+import { exportListText, downloadText, safeFilename } from '../export/text.ts';
+import { ArmySetup } from './ArmySetup.tsx';
+import { Roster } from './Roster.tsx';
+import { UnitBrowser } from './UnitBrowser.tsx';
+import { UnitEditor } from './UnitEditor.tsx';
+import { RulesPanel } from './RulesPanel.tsx';
+import { IssuesPanel } from './IssuesPanel.tsx';
+
+interface Props {
+  list: ArmyList;
+  index: DataIndex;
+  onChange: (fn: (l: ArmyList) => ArmyList) => void;
+  onClose: () => void;
+}
+
+const DEFAULT_WIDTHS = { left: 400, right: 440 };
+const COLUMN_LIMITS = { left: { min: 260, max: 720 }, right: { min: 300, max: 760 } };
+
+type FactionState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ok'; f: FactionIndex };
+
+export function Builder({ list, index, onChange, onClose }: Props) {
+  const [fs, setFs] = useState<FactionState>({ status: 'loading' });
+  const [selectedUid, setSelectedUid] = useState<string | null>(null);
+  const [widths, setWidths] = useState(() => {
+    const saved = loadPref<{ left?: unknown; right?: unknown }>('columnWidths', {});
+    const pick = (v: unknown, d: number, lim: { min: number; max: number }) =>
+      typeof v === 'number' && Number.isFinite(v) ? Math.min(lim.max, Math.max(lim.min, v)) : d;
+    return {
+      left: pick(saved.left, DEFAULT_WIDTHS.left, COLUMN_LIMITS.left),
+      right: pick(saved.right, DEFAULT_WIDTHS.right, COLUMN_LIMITS.right),
+    };
+  });
+
+  useEffect(() => {
+    let live = true;
+    setFs({ status: 'loading' });
+    loadFaction(list.factionId)
+      .then((data) => live && setFs({ status: 'ok', f: new FactionIndex(data) }))
+      .catch((e: unknown) => live && setFs({ status: 'error', message: String(e) }));
+    return () => {
+      live = false;
+    };
+  }, [list.factionId]);
+
+  const f = fs.status === 'ok' ? fs.f : null;
+  const issues = useMemo(() => (f ? validateList(list, f) : []), [list, f]);
+  const factionName = index.factions.find((x) => x.id === list.factionId)?.name ?? list.factionId;
+
+  if (!f) {
+    return (
+      <main className="page">
+        <button className="ghost" onClick={onClose}>← Lists</button>
+        <p className={fs.status === 'error' ? 'warn' : 'muted'}>
+          {fs.status === 'error' ? `Couldn't load ${factionName}: ${fs.message}` : `Loading ${factionName}…`}
+        </p>
+      </main>
+    );
+  }
+
+  const size = battleSize(list.battleSize);
+  const points = listPoints(list, f);
+  const dp = dpTotal(list, f);
+  const errors = issues.filter((i) => i.severity === 'error').length;
+  const selected = list.units.find((u) => u.uid === selectedUid) ?? null;
+
+  return (
+    <div className="builder-page">
+      <header className="builder-head">
+        <button className="ghost" onClick={onClose} title="Back to your lists">← Lists</button>
+        <input
+          className="list-name"
+          value={list.name}
+          onChange={(e) => onChange((l) => ({ ...l, name: e.target.value }))}
+          aria-label="List name"
+        />
+        <span className="muted">{factionName}</span>
+        <span className="spacer" />
+        <span className={`stat ${points > size.points ? 'bad' : ''}`}><b>{points}</b> / {size.points} pts</span>
+        <span className="stat"><b>{dp}</b> DP</span>
+        <span className={`stat ${errors ? 'bad' : 'good'}`}>{errors ? `${errors} problem${errors === 1 ? '' : 's'}` : 'Legal'}</span>
+        <button className="primary" onClick={() => downloadText(safeFilename(list.name), exportListText(list, f))}>Export .txt</button>
+      </header>
+
+      <div className="builder" style={{ '--left-w': `${widths.left}px`, '--right-w': `${widths.right}px` } as CSSProperties}>
+        <aside className="col left">
+          <ArmySetup list={list} f={f} onChange={onChange} />
+          <UnitBrowser
+            list={list}
+            f={f}
+            onAdd={(ds) => {
+              const uid = newId();
+              onChange((l) => addUnit(l, ds, uid).list);
+              setSelectedUid(uid);
+            }}
+          />
+        </aside>
+        <Resizer
+          side="left" label="Resize left column" width={widths.left} defaultWidth={DEFAULT_WIDTHS.left} {...COLUMN_LIMITS.left}
+          onResize={(w) => setWidths((s) => ({ ...s, left: w }))}
+          onCommit={(w) => savePref('columnWidths', { ...widths, left: w })}
+        />
+
+        <section className="col">
+          <IssuesPanel issues={issues} onSelect={setSelectedUid} />
+          <Roster list={list} f={f} issues={issues} selectedUid={selectedUid} onSelect={setSelectedUid} />
+        </section>
+
+        <Resizer
+          side="right" label="Resize right column" width={widths.right} defaultWidth={DEFAULT_WIDTHS.right} {...COLUMN_LIMITS.right}
+          onResize={(w) => setWidths((s) => ({ ...s, right: w }))}
+          onCommit={(w) => savePref('columnWidths', { ...widths, right: w })}
+        />
+        <aside className="col side">
+          {selected ? (
+            <UnitEditor
+              key={selected.uid}
+              list={list}
+              f={f}
+              unit={selected}
+              issues={issues.filter((i) => i.unitUid === selected.uid)}
+              onChange={onChange}
+              onSelect={setSelectedUid}
+            />
+          ) : (
+            <>
+              <p className="muted small side-hint">Select a unit in your list to edit its wargear, enhancement and leader.</p>
+              <h2 className="side-title">Army rules</h2>
+              <RulesPanel list={list} f={f} />
+            </>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
