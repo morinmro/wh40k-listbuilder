@@ -229,6 +229,16 @@ describe('leaders', () => {
   });
 });
 
+describe('empty list', () => {
+  it('is not legal: it needs units and a Warlord', () => {
+    expect(codes(list([]))).toEqual(['no-units', 'no-warlord']);
+  });
+  it('asks for a Character when there is nobody who could be Warlord', () => {
+    const issues = validateList(list([unit('troop')]), f);
+    expect(issues.find((i) => i.code === 'no-warlord')?.message).toMatch(/add a Character/);
+  });
+});
+
 describe('warlord', () => {
   it('requires exactly one Character warlord', () => {
     expect(codes(list([unit('hq')]))).toContain('no-warlord');

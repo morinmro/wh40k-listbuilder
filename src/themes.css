@@ -1,0 +1,273 @@
+/*
+ * Theme effects: fonts, textures, frames and ornaments on top of each theme's colours.
+ * Everything here applies only while "Theme effects" is on (data-fx='on'); turning it
+ * off leaves just the colours from styles.css. Body text stays in a readable system
+ * font everywhere except Machine Spirit, which is a terminal by design.
+ */
+
+/* ---------- Shared hooks each theme can set ---------- */
+:root[data-fx='on'] :is(h1, h2, h3, .list-name, .ds-label, .theme-toggle, .motto-head) {
+  font-family: var(--font-head, inherit);
+}
+:root[data-fx='on'] :is(.roster-name, .rule-card-head b, .editor-head h2) {
+  font-family: var(--font-name, var(--font-head, inherit));
+}
+/* One small ornament before section labels */
+:root[data-fx='on'] :is(.ds-label, .roster-section > h3, .rules-det > h3, .group-head h3)::before {
+  content: var(--ornament, '');
+  color: var(--ornament-color, var(--accent));
+}
+
+@keyframes fx-glow-pulse {
+  0%, 100% { box-shadow: 0 0 0 1px var(--pulse-edge), 0 0 10px var(--pulse-dim); }
+  50% { box-shadow: 0 0 0 1px var(--pulse-edge), 0 0 22px var(--pulse-bright); }
+}
+@keyframes fx-text-pulse {
+  0%, 100% { text-shadow: 0 0 5px rgba(57, 255, 106, 0.35); }
+  50% { text-shadow: 0 0 10px rgba(57, 255, 106, 0.7); }
+}
+
+/* ===================== Imperial ===================== */
+
+/* ---- Codex Blue: ordered and ceremonial ---- */
+:root[data-fx='on'][data-theme='codex-blue'] {
+  --font-head: 'Cinzel', Georgia, serif;
+  --ornament: '✦ ';
+}
+:root[data-fx='on'][data-theme='codex-blue'] .builder-head {
+  background: linear-gradient(180deg, #1c3462, var(--panel));
+  border-bottom: 2px solid var(--accent);
+}
+:root[data-fx='on'][data-theme='codex-blue'] .card { border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); }
+:root[data-fx='on'][data-theme='codex-blue'] :is(.card > h2, .card-head, .editor-head) {
+  border-bottom: 3px double color-mix(in srgb, var(--accent) 70%, transparent);
+  padding-bottom: 6px; margin-bottom: 10px;
+}
+:root[data-fx='on'][data-theme='codex-blue'] :is(h1, h2) { letter-spacing: 0.04em; }
+
+/* ---- Machine Cult: forge-world industrial ---- */
+:root[data-fx='on'][data-theme='machine-cult'] {
+  --font-head: 'Oswald', 'Arial Narrow', sans-serif;
+  --ornament: '⚙\FE0E  ';
+  --radius: 0px;
+}
+:root[data-fx='on'][data-theme='machine-cult'] body {
+  background-image: linear-gradient(to top, rgba(255, 90, 40, 0.09), transparent 45%);
+  background-attachment: fixed;
+}
+:root[data-fx='on'][data-theme='machine-cult'] :is(h1, h2, .list-name) { text-transform: uppercase; letter-spacing: 0.06em; }
+/* Hazard stripe under the header */
+:root[data-fx='on'][data-theme='machine-cult'] :is(.builder-head, .page-head) {
+  border-bottom: 5px solid; border-image: repeating-linear-gradient(-45deg, var(--accent) 0 8px, #1a0f0c 8px 16px) 1;
+}
+/* Chamfered corners */
+:root[data-fx='on'][data-theme='machine-cult'] :is(.card, .roster li, .rule-card) {
+  border-radius: 0;
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+}
+/* Brass rivets in the corners of panels */
+:root[data-fx='on'][data-theme='machine-cult'] .card {
+  --rivet: radial-gradient(circle, #e2b866 0 2px, #6e4f1e 2.5px, transparent 3px);
+  background-image: var(--rivet), var(--rivet), var(--rivet), var(--rivet);
+  background-size: 14px 14px;
+  background-repeat: no-repeat;
+  background-position: 8px 8px, calc(100% - 8px) 8px, 8px calc(100% - 8px), calc(100% - 8px) calc(100% - 8px);
+}
+
+/* ---- Red Thirst: gothic and angelic ---- */
+:root[data-fx='on'][data-theme='red-thirst'] {
+  --font-head: 'Cinzel Decorative', 'Cinzel', Georgia, serif;
+  --font-name: 'Cinzel', Georgia, serif;
+  --ornament: '◆ ';
+  --ornament-color: #d8283c;
+}
+:root[data-fx='on'][data-theme='red-thirst'] body {
+  background-image: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.6) 100%);
+  background-attachment: fixed;
+}
+/* Double gold filigree border */
+:root[data-fx='on'][data-theme='red-thirst'] .card { border: 3px double color-mix(in srgb, var(--accent) 55%, transparent); }
+:root[data-fx='on'][data-theme='red-thirst'] :is(h1, h2) { color: var(--accent); }
+:root[data-fx='on'][data-theme='red-thirst'] .builder-head { border-bottom: 3px double color-mix(in srgb, var(--accent) 60%, transparent); }
+
+/* ---- Siege Masters: fortress ---- */
+:root[data-fx='on'][data-theme='siege-masters'] {
+  --font-head: 'Black Ops One', Impact, sans-serif;
+  --ornament: '▰ ';
+  --ornament-color: var(--fg);
+  --radius: 0px;
+}
+/* Faint masonry blocks */
+:root[data-fx='on'][data-theme='siege-masters'] body {
+  background-image:
+    linear-gradient(to bottom, rgba(60, 50, 20, 0.07) 1px, transparent 1px),
+    linear-gradient(to right, rgba(60, 50, 20, 0.07) 1px, transparent 1px);
+  background-size: 64px 28px;
+  background-attachment: fixed;
+}
+:root[data-fx='on'][data-theme='siege-masters'] :is(.card, .roster li, .rule-card, input, select, button) { border-radius: 0; }
+:root[data-fx='on'][data-theme='siege-masters'] .card { border: 2px solid var(--fg); }
+:root[data-fx='on'][data-theme='siege-masters'] .roster li { border-width: 2px; border-color: var(--line-strong); }
+:root[data-fx='on'][data-theme='siege-masters'] .builder-head {
+  border-bottom: 6px solid; border-image: repeating-linear-gradient(-45deg, #1d1a10 0 10px, #f7d23e 10px 20px) 1;
+}
+/* Hazard stripe marks the selected unit */
+:root[data-fx='on'][data-theme='siege-masters'] .roster li.selected { box-shadow: none; padding-left: 6px; }
+:root[data-fx='on'][data-theme='siege-masters'] .roster li.selected::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 6px;
+  background: repeating-linear-gradient(-45deg, #1d1a10 0 6px, #f7d23e 6px 12px);
+}
+
+/* ---- Flak & Khaki: field manual ---- */
+:root[data-fx='on'][data-theme='flak-and-khaki'] {
+  --font-head: 'Special Elite', 'Courier New', monospace;
+  --ornament: '★ ';
+}
+/* Paper grain */
+:root[data-fx='on'][data-theme='flak-and-khaki'] body {
+  background-image:
+    radial-gradient(rgba(70, 60, 25, 0.07) 1px, transparent 1px),
+    radial-gradient(rgba(70, 60, 25, 0.05) 1px, transparent 1px);
+  background-size: 7px 7px, 11px 11px;
+  background-position: 0 0, 3px 5px;
+}
+:root[data-fx='on'][data-theme='flak-and-khaki'] :is(h1, h2, h3) { text-transform: uppercase; letter-spacing: 0.05em; }
+/* Form-field style inputs */
+:root[data-fx='on'][data-theme='flak-and-khaki'] :is(input:not([type='checkbox']):not([type='radio']), select) { border-style: dashed; }
+/* The Warlord tag becomes a rubber stamp */
+:root[data-fx='on'][data-theme='flak-and-khaki'] .tag.warlord {
+  background: transparent; color: #a3221b; border: 2px solid #a3221b;
+  font-family: 'Special Elite', 'Courier New', monospace; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.1em; padding: 0 6px;
+  transform: rotate(-5deg); display: inline-block; opacity: 0.88;
+}
+
+/* ---- Bolter & Prayer: illuminated scripture ---- */
+:root[data-fx='on'][data-theme='bolter-and-prayer'] {
+  --font-head: 'IM Fell English', Georgia, serif;
+  --ornament: '⚜\FE0E  ';
+}
+:root[data-fx='on'][data-theme='bolter-and-prayer'] .card { border-top: 2px solid var(--accent); }
+:root[data-fx='on'][data-theme='bolter-and-prayer'] :is(h1, h2) { font-size: 1.15em; }
+/* Drop-cap on detachment rules */
+:root[data-fx='on'][data-theme='bolter-and-prayer'] .rule-card.kind-detachment .rules-text::first-letter {
+  float: left; font-family: 'IM Fell English', Georgia, serif; font-size: 2.7em; line-height: 0.85;
+  margin: 4px 6px 0 0; color: var(--accent);
+}
+/* Wax-seal badges */
+:root[data-fx='on'][data-theme='bolter-and-prayer'] :is(.pill, .tag.warlord) {
+  background: radial-gradient(circle at 35% 30%, #e0454f, #8f121d 75%);
+  color: #fff2e8;
+  border-radius: 999px 70% 999px 80% / 80% 999px 70% 999px;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+
+/* ---- Machine Spirit: data terminal ---- */
+:root[data-fx='on'][data-theme='machine-spirit'] {
+  --radius: 3px;
+  --ornament: '> ';
+  font-family: 'Cascadia Mono', Consolas, 'Lucida Console', 'Courier New', monospace;
+  font-size: 14px;
+}
+/* Faint CRT scanlines */
+:root[data-fx='on'][data-theme='machine-spirit'] body {
+  background-image: repeating-linear-gradient(to bottom, rgba(57, 255, 106, 0.035) 0 1px, transparent 1px 3px);
+}
+/* Phosphor glow on headings and names */
+:root[data-fx='on'][data-theme='machine-spirit'] :is(h1, h2, .roster-name, .rule-card-head b, .list-name, .ds-label) {
+  text-shadow: 0 0 6px rgba(57, 255, 106, 0.45);
+}
+:root[data-fx='on'][data-theme='machine-spirit'] :is(.card, .rule-card, .roster li, .issues-pop, .theme-pop) {
+  box-shadow: inset 0 0 0 1px rgba(57, 255, 106, 0.04), 0 0 12px rgba(57, 255, 106, 0.05);
+}
+:root[data-fx='on'][data-theme='machine-spirit'] .list-name { animation: fx-text-pulse 6s ease-in-out infinite; }
+
+/* ===================== Xenos & Chaos ===================== */
+
+/* ---- Spirit Stone: elegant and alien ---- */
+:root[data-fx='on'][data-theme='spirit-stone'] {
+  --font-head: 'Cormorant Garamond', Georgia, serif;
+  --ornament: '◈ ';
+}
+:root[data-fx='on'][data-theme='spirit-stone'] :is(h1, h2) { letter-spacing: 0.06em; font-weight: 700; }
+:root[data-fx='on'][data-theme='spirit-stone'] h2 { font-size: 1.25rem; }
+:root[data-fx='on'][data-theme='spirit-stone'] .roster-name { font-size: 1.1em; }
+/* Asymmetric curves */
+:root[data-fx='on'][data-theme='spirit-stone'] :is(.card, .issues-pop, .theme-pop) { border-radius: 18px 3px 18px 3px; }
+:root[data-fx='on'][data-theme='spirit-stone'] :is(.roster li, .rule-card) { border-radius: 12px 2px 12px 2px; }
+/* Thin glowing edge and a soft sheen */
+:root[data-fx='on'][data-theme='spirit-stone'] .card {
+  box-shadow: 0 0 0 1px rgba(255, 111, 94, 0.12), 0 0 18px rgba(79, 214, 224, 0.06);
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.045), transparent 45%);
+}
+
+/* ---- Greater Good: clean tech ---- */
+:root[data-fx='on'][data-theme='greater-good'] {
+  --font-head: 'Orbitron', 'Segoe UI', sans-serif;
+  --font-name: inherit;
+  --ornament: '▸ ';
+  --radius: 0px;
+}
+:root[data-fx='on'][data-theme='greater-good'] :is(h1, h2) { text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; }
+:root[data-fx='on'][data-theme='greater-good'] h1 { font-size: 1.35rem; }
+:root[data-fx='on'][data-theme='greater-good'] h2 { font-size: 0.95rem; }
+/* Faint triangular grid */
+:root[data-fx='on'][data-theme='greater-good'] body {
+  background-image:
+    repeating-linear-gradient(60deg, rgba(181, 100, 26, 0.06) 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(-60deg, rgba(181, 100, 26, 0.06) 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(0deg, rgba(181, 100, 26, 0.04) 0 1px, transparent 1px 27.7px);
+  background-attachment: fixed;
+}
+/* Angled cut corner and ochre accent bar */
+:root[data-fx='on'][data-theme='greater-good'] :is(.card, .rule-card, .roster li) {
+  border-radius: 0;
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+:root[data-fx='on'][data-theme='greater-good'] .card { border-top: 3px solid var(--accent); }
+
+/* ---- Tomb World: ancient machine ---- */
+:root[data-fx='on'][data-theme='tomb-world'] {
+  --font-head: 'Michroma', 'Segoe UI', sans-serif;
+  --font-name: inherit;
+  --ornament: '◬ ';
+  --pulse-edge: rgba(69, 224, 140, 0.3);
+  --pulse-dim: rgba(69, 224, 140, 0.08);
+  --pulse-bright: rgba(69, 224, 140, 0.22);
+}
+:root[data-fx='on'][data-theme='tomb-world'] :is(h1, h2) { text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.95em; }
+/* Dark metallic panels with glowing edges (not glowing text, unlike Machine Spirit) */
+:root[data-fx='on'][data-theme='tomb-world'] .card {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 30%, rgba(0, 0, 0, 0.25));
+  box-shadow: 0 0 0 1px rgba(69, 224, 140, 0.22), 0 0 14px rgba(69, 224, 140, 0.07);
+}
+:root[data-fx='on'][data-theme='tomb-world'] :is(.roster li, .rule-card) { box-shadow: 0 0 0 1px rgba(69, 224, 140, 0.16); }
+:root[data-fx='on'][data-theme='tomb-world'] .roster li.selected { animation: fx-glow-pulse 7s ease-in-out infinite; }
+:root[data-fx='on'][data-theme='tomb-world'] .builder-head { border-bottom: 1px solid rgba(69, 224, 140, 0.45); box-shadow: 0 1px 16px rgba(69, 224, 140, 0.12); }
+
+/* ---- Grandfather's Garden: decay ---- */
+:root[data-fx='on'][data-theme='grandfathers-garden'] {
+  --font-head: 'Pirata One', Georgia, serif;
+  --font-name: inherit;
+  --ornament: '❦ ';
+}
+:root[data-fx='on'][data-theme='grandfathers-garden'] :is(h1, h2) {
+  font-size: 1.3em; letter-spacing: 0.02em; text-shadow: 0 0 8px rgba(181, 194, 76, 0.35);
+}
+/* Rust and stain blotches */
+:root[data-fx='on'][data-theme='grandfathers-garden'] body {
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(181, 194, 76, 0.07), transparent 18%),
+    radial-gradient(circle at 78% 62%, rgba(140, 110, 40, 0.09), transparent 22%),
+    radial-gradient(circle at 40% 88%, rgba(181, 194, 76, 0.05), transparent 16%),
+    radial-gradient(circle at 92% 10%, rgba(120, 90, 30, 0.07), transparent 14%);
+  background-attachment: fixed;
+}
+/* Uneven, organic corners */
+:root[data-fx='on'][data-theme='grandfathers-garden'] .card { border-radius: 16px 6px 20px 8px / 8px 18px 6px 16px; }
+:root[data-fx='on'][data-theme='grandfathers-garden'] :is(.roster li, .rule-card) { border-radius: 10px 4px 12px 6px / 6px 12px 4px 10px; }
+
+/* ---------- Motion off when the system asks for reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-fx='on'] * { animation: none !important; }
+}

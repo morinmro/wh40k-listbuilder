@@ -141,7 +141,13 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
   // ----- Warlord -----
   const warlords = list.units.filter((u) => u.isWarlord);
   const forced = list.units.filter((u) => f.datasheets.get(u.datasheetId)?.mustBeWarlord);
-  if (list.units.length && warlords.length === 0) add('error', 'no-warlord', 'Choose a Warlord.');
+  if (list.units.length === 0) {
+    add('error', 'no-units', 'Add units to your army.');
+    add('error', 'no-warlord', 'Your army needs a Warlord: add a Character and mark it as Warlord.');
+  } else if (warlords.length === 0) {
+    const hasCharacter = list.units.some((u) => f.datasheets.get(u.datasheetId)?.isCharacter);
+    add('error', 'no-warlord', hasCharacter ? 'Choose a Warlord.' : 'Your army needs a Warlord: add a Character and mark it as Warlord.');
+  }
   if (warlords.length > 1) add('error', 'many-warlords', `${warlords.length} units are marked Warlord; choose one.`);
   for (const w of warlords) {
     const ds = f.datasheets.get(w.datasheetId);

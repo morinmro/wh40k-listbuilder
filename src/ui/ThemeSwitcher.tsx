@@ -1,36 +1,44 @@
-import { useEffect, useRef, useState } from 'react';
-import { THEMES, applyTheme, loadThemePref, saveThemePref, watchSystemTheme, type ThemePref } from '../theme.ts';
+import { THEMES, setEffects, setMottos, setThemePref, useThemeSettings } from '../theme.ts';
+import { usePopover } from './usePopover.ts';
 
 const GROUPS = [...new Set(THEMES.map((t) => t.group))];
 
-/** Theme picker: System, the standard themes, then the in-universe palettes. */
+/** "Theme ▾" button opening a small panel: theme picker, effects and mottos switches. */
 export function ThemeSwitcher() {
-  const [pref, setPref] = useState<ThemePref>(loadThemePref);
-  const prefRef = useRef(pref);
-  prefRef.current = pref;
-
-  useEffect(() => watchSystemTheme(() => prefRef.current), []);
+  const s = useThemeSettings();
+  const { open, setOpen, ref } = usePopover<HTMLDivElement>();
+  const label = s.pref === 'system' ? 'System' : (THEMES.find((t) => t.id === s.pref)?.label ?? 'System');
 
   return (
-    <label className="theme-switcher">
-      <span className="muted small">Theme</span>
-      <select
-        value={pref}
-        onChange={(e) => {
-          setPref(e.target.value);
-          saveThemePref(e.target.value);
-          applyTheme(e.target.value);
-        }}
-      >
-        <option value="system">System</option>
-        {GROUPS.map((g) => (
-          <optgroup key={g} label={g}>
-            {THEMES.filter((t) => t.group === g).map((t) => (
-              <option key={t.id} value={t.id}>{t.label}</option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
-    </label>
+    <div className="theme-switcher" ref={ref}>
+      <button className="theme-toggle" aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
+        <span className="muted small">Theme</span> {label} <span className="caret">{open ? '▴' : '▾'}</span>
+      </button>
+      {open && (
+        <div className="theme-pop" role="dialog" aria-label="Theme settings">
+          <label className="field">
+            Theme
+            <select value={s.pref} onChange={(e) => setThemePref(e.target.value)}>
+              <option value="system">System</option>
+              {GROUPS.map((g) => (
+                <optgroup key={g} label={g}>
+                  {THEMES.filter((t) => t.group === g).map((t) => (
+                    <option key={t.id} value={t.id}>{t.label}</option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <label className="toggle">
+            <input type="checkbox" checked={s.effects} onChange={(e) => setEffects(e.target.checked)} />
+            Theme effects <span className="muted small">(fonts, textures, frames)</span>
+          </label>
+          <label className="toggle">
+            <input type="checkbox" checked={s.mottos} onChange={(e) => setMottos(e.target.checked)} />
+            Mottos <span className="muted small">(+++ in-universe lines +++)</span>
+          </label>
+        </div>
+      )}
+    </div>
   );
 }

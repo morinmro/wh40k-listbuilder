@@ -20,3 +20,6 @@ coverage/
 Thumbs.db
 .env
 .env.*
+
+# Your own motto lines (see src/mottos.ts); kept private
+/public/mottos.local.txt

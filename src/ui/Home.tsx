@@ -5,6 +5,7 @@ import { FactionIndex } from '../model/faction.ts';
 import { listPoints } from '../model/points.ts';
 import { loadFaction } from '../data/load.ts';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
+import { Motto } from './Motto.tsx';
 
 interface Props {
   index: DataIndex;
@@ -51,6 +52,7 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate }: 
       <header className="page-head">
         <div>
           <h1>40k List Builder</h1>
+          <p className="home-motto"><Motto /></p>
           <p className="muted small">Data exported {index.sourceUpdated} · imported {new Date(index.generatedAt).toLocaleDateString()}</p>
         </div>
         <ThemeSwitcher />

@@ -30,6 +30,24 @@ npm install
    npm run dev
    ```
 
+## Themes and mottos
+
+The **Theme** button in the header picks a colour theme and switches two extras:
+
+- **Theme effects**: per-theme fonts, textures, frames and ornaments (off = colours only).
+- **Mottos**: short in-universe lines in the header, the empty unit list and the Checks window.
+
+The built-in mottos are original to this project. To add your own, create
+`public/mottos.local.txt` (git-ignored, so it stays on your machine):
+
+```text
+# One line each; '#' starts a comment.
+A line that can appear with any theme.
+[codex-blue] A line only for the Codex Blue theme.
+```
+
+Theme ids are listed in `src/theme.ts`. Reload the app after editing the file.
+
 ## Scripts
 
 | Script | What it does |

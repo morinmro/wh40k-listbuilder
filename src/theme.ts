@@ -1,8 +1,14 @@
 /**
- * Colour themes. The saved preference is a theme id or 'system'; the page always gets
- * a resolved `data-theme` on <html> (system -> light/dark), which styles.css keys off.
- * index.html applies the saved theme before the app loads, so there's no flash.
+ * Colour themes and their extras.
+ *
+ * The page always carries:
+ *   data-theme  the resolved theme id ('system' -> 'light' / 'dark')
+ *   data-fx     'on' | 'off'  theme effects (fonts, textures, frames, ornaments)
+ * styles.css keys colours off data-theme and themes.css keys effects off both.
+ * index.html applies these before the app loads, so there's no flash.
  */
+import { useSyncExternalStore } from 'react';
+
 export interface ThemeInfo {
   id: string;
   label: string;
@@ -18,6 +24,7 @@ export const THEMES: ThemeInfo[] = [
   { id: 'siege-masters', label: 'Siege Masters', group: 'Imperial' },
   { id: 'flak-and-khaki', label: 'Flak & Khaki', group: 'Imperial' },
   { id: 'bolter-and-prayer', label: 'Bolter & Prayer', group: 'Imperial' },
+  { id: 'machine-spirit', label: 'Machine Spirit', group: 'Imperial' },
   { id: 'spirit-stone', label: 'Spirit Stone', group: 'Xenos & Chaos' },
   { id: 'greater-good', label: 'Greater Good', group: 'Xenos & Chaos' },
   { id: 'tomb-world', label: 'Tomb World', group: 'Xenos & Chaos' },
@@ -26,40 +33,96 @@ export const THEMES: ThemeInfo[] = [
 
 export type ThemePref = 'system' | string;
 
-const KEY = 'wh40k-listbuilder:pref:theme';
+export interface ThemeSettings {
+  /** What the user picked ('system' or a theme id). */
+  pref: ThemePref;
+  /** The theme actually shown. */
+  resolved: string;
+  /** Fonts, textures, frames and ornaments on top of the colours. */
+  effects: boolean;
+  /** In-universe lines in the header, empty list and Checks window. */
+  mottos: boolean;
+}
+
+const KEYS = {
+  theme: 'wh40k-listbuilder:pref:theme',
+  fx: 'wh40k-listbuilder:pref:fx',
+  mottos: 'wh40k-listbuilder:pref:mottos',
+};
 const media = () => (typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null);
 const known = (id: string | null): id is string => !!id && THEMES.some((t) => t.id === id);
 
-export function loadThemePref(): ThemePref {
+function read(key: string): string | null {
   try {
-    const v = localStorage.getItem(KEY);
-    return known(v) ? v : 'system';
+    return localStorage.getItem(key);
   } catch {
-    return 'system';
+    return null;
   }
 }
-
-export function saveThemePref(pref: ThemePref): void {
+function write(key: string, value: string | null): void {
   try {
-    if (pref === 'system') localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, pref);
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
   } catch {
     // Not saved; the choice still applies for this visit.
   }
 }
 
-export function applyTheme(pref: ThemePref): void {
-  const resolved = known(pref) ? pref : media()?.matches ? 'dark' : 'light';
-  document.documentElement.dataset.theme = resolved;
+function resolve(pref: ThemePref): string {
+  return known(pref) ? pref : media()?.matches ? 'dark' : 'light';
 }
 
-/** Keep following the operating system while the preference is 'system'. */
-export function watchSystemTheme(getPref: () => ThemePref): () => void {
-  const m = media();
-  if (!m) return () => {};
-  const onChange = () => {
-    if (getPref() === 'system') applyTheme('system');
-  };
-  m.addEventListener('change', onChange);
-  return () => m.removeEventListener('change', onChange);
+function load(): ThemeSettings {
+  const saved = read(KEYS.theme);
+  const pref = known(saved) ? saved : 'system';
+  return { pref, resolved: resolve(pref), effects: read(KEYS.fx) !== 'off', mottos: read(KEYS.mottos) !== 'off' };
+}
+
+// ---- A tiny store so components re-render when the theme changes ----
+let current = load();
+const listeners = new Set<() => void>();
+
+function apply(): void {
+  const el = document.documentElement;
+  el.dataset.theme = current.resolved;
+  el.dataset.fx = current.effects ? 'on' : 'off';
+}
+
+function set(patch: Partial<ThemeSettings>): void {
+  const next = { ...current, ...patch };
+  next.resolved = resolve(next.pref);
+  current = next;
+  apply();
+  for (const l of listeners) l();
+}
+
+export function initTheme(): void {
+  apply();
+  // Keep following the operating system while the preference is 'system'.
+  media()?.addEventListener('change', () => {
+    if (current.pref === 'system') set({});
+  });
+}
+
+export function setThemePref(pref: ThemePref): void {
+  write(KEYS.theme, pref === 'system' ? null : pref);
+  set({ pref });
+}
+export function setEffects(on: boolean): void {
+  write(KEYS.fx, on ? null : 'off');
+  set({ effects: on });
+}
+export function setMottos(on: boolean): void {
+  write(KEYS.mottos, on ? null : 'off');
+  set({ mottos: on });
+}
+
+export function useThemeSettings(): ThemeSettings {
+  return useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    () => current,
+  );
 }

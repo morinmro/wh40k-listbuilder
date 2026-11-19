@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { loadPref, savePref } from '../data/storage.ts';
 import { Resizer } from './Resizer.tsx';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
+import { Motto } from './Motto.tsx';
 import type { DataIndex } from '../shared/types.ts';
 import { loadFaction } from '../data/load.ts';
 import { FactionIndex } from '../model/faction.ts';
@@ -16,7 +17,7 @@ import { Roster } from './Roster.tsx';
 import { UnitBrowser } from './UnitBrowser.tsx';
 import { UnitEditor } from './UnitEditor.tsx';
 import { RulesPanel } from './RulesPanel.tsx';
-import { IssuesPanel } from './IssuesPanel.tsx';
+import { IssuesButton } from './IssuesPanel.tsx';
 
 interface Props {
   list: ArmyList;
@@ -72,7 +73,6 @@ export function Builder({ list, index, onChange, onClose }: Props) {
   const size = battleSize(list.battleSize);
   const points = listPoints(list, f);
   const dp = dpTotal(list, f);
-  const errors = issues.filter((i) => i.severity === 'error').length;
   const selected = list.units.find((u) => u.uid === selectedUid) ?? null;
 
   return (
@@ -86,10 +86,10 @@ export function Builder({ list, index, onChange, onClose }: Props) {
           aria-label="List name"
         />
         <span className="muted">{factionName}</span>
-        <span className="spacer" />
+        <span className="spacer head-motto"><Motto seed={list.id} /></span>
         <span className={`stat ${points > size.points ? 'bad' : ''}`}><b>{points}</b> / {size.points} pts</span>
         <span className="stat"><b>{dp}</b> DP</span>
-        <span className={`stat ${errors ? 'bad' : 'good'}`}>{errors ? `${errors} problem${errors === 1 ? '' : 's'}` : 'Legal'}</span>
+        <IssuesButton issues={issues} onSelect={setSelectedUid} />
         <ThemeSwitcher />
         <button className="primary" onClick={() => downloadText(safeFilename(list.name), exportListText(list, f))}>Export .txt</button>
       </header>
@@ -113,7 +113,6 @@ export function Builder({ list, index, onChange, onClose }: Props) {
         />
 
         <section className="col">
-          <IssuesPanel issues={issues} onSelect={setSelectedUid} />
           <Roster
             list={list}
             f={f}

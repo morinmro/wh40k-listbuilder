@@ -5,6 +5,13 @@ import { unitPoints } from '../model/points.ts';
 import { BROWSER_GROUPS, browserGroupOf } from '../model/sections.ts';
 import type { Issue } from '../model/validate.ts';
 import { loadoutSummary } from '../model/wargear.ts';
+import { useThemeSettings } from '../theme.ts';
+import { framed, voiceFor } from '../mottos.ts';
+
+function EmptyMotto() {
+  const { resolved, mottos } = useThemeSettings();
+  return mottos ? <p className="motto empty-motto">{framed(voiceFor(resolved).empty)}</p> : null;
+}
 
 interface Props {
   list: ArmyList;
@@ -38,6 +45,7 @@ export function Roster({ list, f, issues, selectedUid, onSelect, onDuplicate, on
       <section className="card">
         <h2>Units</h2>
         <p className="muted">No units yet. Add some from the Add units panel on the left.</p>
+        <EmptyMotto />
       </section>
     );
   }
