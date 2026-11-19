@@ -173,22 +173,25 @@ function stock(parts: PartLoadout[], name: string): number {
   return parts.reduce((s, p) => s + (p.gear.get(k)?.n ?? 0), 0);
 }
 
-/** Remove n of an item from the pool; returns the part it came from, or null if there wasn't enough. */
-function take(parts: PartLoadout[], name: string, n: number): PartLoadout | null {
-  const k = resolveKey(parts, name);
-  let need = n;
-  let from: PartLoadout | null = null;
-  for (const p of parts) {
-    const cur = p.gear.get(k);
-    if (!cur || cur.n <= 0) continue;
-    const d = Math.min(cur.n, need);
-    cur.n -= d;
-    need -= d;
-    from ??= p;
-    if (cur.n === 0) p.gear.delete(k);
-    if (need === 0) break;
-  }
-  return need === 0 ? from : null;
+/** How many of an item one model type still carries. */
+function partStock(p: PartLoadout, name: string): number {
+  return p.gear.get(resolveKey([p], name))?.n ?? 0;
+}
+
+/** Remove n of an item from one model type (caller checks it has enough). */
+function takeFromPart(p: PartLoadout, name: string, n: number): void {
+  const k = resolveKey([p], name);
+  const cur = p.gear.get(k);
+  if (!cur) return;
+  cur.n -= n;
+  if (cur.n <= 0) p.gear.delete(k);
+}
+
+/** Points for a set of items under this datasheet's per-item wargear costs. */
+export function itemsCost(ds: Datasheet, items: WargearItem[]): number {
+  if (!ds.wargearCosts.length) return 0;
+  const costs = new Map(ds.wargearCosts.map((c) => [itemKey(c.name), c.cost]));
+  return items.reduce((s, it) => s + (costs.get(itemKey(it.name)) ?? 0) * it.n, 0);
 }
 
 /** Most takers this option allows for a unit of this size (eachItem needs the current gear). */
@@ -256,7 +259,10 @@ export function unitLoadout(ds: Datasheet, unit: ListUnit): Loadout {
   let wargearPoints = 0;
   const choicesFor = unit.wargear ?? {};
 
-  for (const opt of ds.wargearOptions ?? []) {
+  // Options for a named model ("The Watchmaster's autopistol...") go first, so options
+  // open to "any number of models" can't use up that model's gear before its own swaps.
+  const ordered = [...(ds.wargearOptions ?? [])].sort((a, b) => (a.target ? 0 : 1) - (b.target ? 0 : 1));
+  for (const opt of ordered) {
     if (opt.kind !== 'choice') {
       textOnly.push(opt);
       continue;
@@ -285,29 +291,40 @@ export function unitLoadout(ds: Datasheet, unit: ListUnit): Loadout {
       });
     }
 
+    // Options open to "any model" take from the rank and file first (the largest group).
+    const takers = [...pool].sort((a, b) => b.count - a.count);
     counts.forEach((n, i) => {
       const choice = opt.choices[i];
       if (!choice || n === 0) return;
       for (let t = 0; t < n; t++) {
-        let dest: PartLoadout | null = pool[0] ?? null;
+        let dest: PartLoadout | null = takers[0] ?? null;
         if (opt.replaces.length) {
           if (opt.replacesMode === 'any') {
-            const r = opt.replaces.find((x) => stock(pool, x.name) >= x.n);
-            const from = r ? take(pool, r.name, r.n) : null;
+            // "power sword or shuriken rifle": the first model type that still has either.
+            let from: PartLoadout | null = null;
+            for (const p of takers) {
+              const r = opt.replaces.find((x) => partStock(p, x.name) >= x.n);
+              if (r) {
+                takeFromPart(p, r.name, r.n);
+                from = p;
+                break;
+              }
+            }
             if (!from) {
               problems.push(`No ${opt.replaces.map((x) => x.name).join(' or ')} left to replace with ${describeItems(choice)}.`);
               return;
             }
             dest = from;
           } else {
-            for (const r of opt.replaces) {
-              const from = take(pool, r.name, r.n);
-              if (!from) {
-                problems.push(`Not enough ${r.name} to replace with ${describeItems(choice)}.`);
-                return;
-              }
-              dest = from;
+            // "autopistol and trench club": every item must come from the same model type.
+            const from = takers.find((p) => opt.replaces.every((r) => partStock(p, r.name) >= r.n));
+            if (!from) {
+              const short = opt.replaces.find((r) => stock(pool, r.name) < r.n) ?? opt.replaces[0]!;
+              problems.push(`Not enough ${short.name} to replace with ${describeItems(choice)}.`);
+              return;
             }
+            for (const r of opt.replaces) takeFromPart(from, r.name, r.n);
+            dest = from;
           }
         }
         for (const it of choice) {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { loadPref, savePref } from '../data/storage.ts';
 import { Resizer } from './Resizer.tsx';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
@@ -34,6 +34,11 @@ type FactionState = { status: 'loading' } | { status: 'error'; message: string }
 export function Builder({ list, index, onChange, onClose }: Props) {
   const [fs, setFs] = useState<FactionState>({ status: 'loading' });
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
+  // The right-hand column starts at the top whenever a different unit is selected.
+  const sideRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    sideRef.current?.scrollTo({ top: 0 });
+  }, [selectedUid]);
   const [widths, setWidths] = useState(() => {
     const saved = loadPref<{ left?: unknown; right?: unknown }>('columnWidths', {});
     const pick = (v: unknown, d: number, lim: { min: number; max: number }) =>
@@ -112,7 +117,7 @@ export function Builder({ list, index, onChange, onClose }: Props) {
           onCommit={(w) => savePref('columnWidths', { ...widths, left: w })}
         />
 
-        <section className="col">
+        <section className="col mid">
           <Roster
             list={list}
             f={f}
@@ -136,7 +141,7 @@ export function Builder({ list, index, onChange, onClose }: Props) {
           onResize={(w) => setWidths((s) => ({ ...s, right: w }))}
           onCommit={(w) => savePref('columnWidths', { ...widths, right: w })}
         />
-        <aside className="col side">
+        <aside className="col side" ref={sideRef}>
           <ArmySetup list={list} f={f} onChange={onChange} />
           {selected ? (
             <UnitEditor

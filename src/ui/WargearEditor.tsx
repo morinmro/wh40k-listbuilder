@@ -1,6 +1,6 @@
 import type { Datasheet, WargearItem, WargearOption } from '../shared/types.ts';
 import type { ListUnit } from '../model/list.ts';
-import { defaultLoadout, optionMax } from '../model/wargear.ts';
+import { defaultLoadout, itemsCost, optionMax } from '../model/wargear.ts';
 import { wargearLines } from '../export/text.ts';
 import { Html } from './Html.tsx';
 
@@ -13,6 +13,11 @@ interface Props {
 const describe = (items: WargearItem[]) => items.map((i) => `${i.n > 1 ? `${i.n}× ` : ''}${i.name}`).join(' + ');
 
 export function WargearEditor({ ds, unit, onChange }: Props) {
+  /** " (+5)" when a set of items carries a per-item points cost; '' otherwise. */
+  const costTag = (items: WargearItem[], each = false) => {
+    const pts = itemsCost(ds, items);
+    return pts ? ` (+${pts}${each ? ' each' : ''})` : '';
+  };
   const choiceOptions = ds.wargearOptions.filter((o) => o.kind === 'choice');
   const textOptions = ds.wargearOptions.filter((o) => o.kind !== 'choice' && !/^none\.?$/i.test(o.html.replace(/<[^>]*>/g, '').trim()));
   const parts = defaultLoadout(ds, unit.compositionIndex, unit.models);
@@ -55,14 +60,14 @@ export function WargearEditor({ ds, unit, onChange }: Props) {
                 }}
                 aria-label="Wargear choice"
               >
-                <option value={-1}>{o.replaces.length ? `Keep ${o.replaces.map((r) => r.name).join(' and ')}` : 'None'}</option>
-                {o.choices.map((c, i) => <option key={i} value={i}>{describe(c)}</option>)}
+                <option value={-1}>{o.replaces.length ? `Keep ${o.replaces.map((r) => r.name).join(' and ')}${costTag(o.replaces)}` : 'None'}</option>
+                {o.choices.map((c, i) => <option key={i} value={i}>{describe(c)}{costTag(c)}</option>)}
               </select>
             ) : (
               <div className="wg-counts">
                 {o.choices.map((c, i) => (
                   <label key={i} className="wg-count">
-                    <span>{describe(c)}</span>
+                    <span>{describe(c)}{costTag(c, true) && <span className="muted small">{costTag(c, true)}</span>}</span>
                     <span className="stepper">
                       <button type="button" aria-label={`Fewer ${describe(c)}`} disabled={counts[i]! <= 0} onClick={() => setCounts(o, counts.map((n, j) => (j === i ? n - 1 : n)))}>−</button>
                       <span className="stepper-value">{counts[i]}</span>

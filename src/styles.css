@@ -194,7 +194,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
   gap: 4px; padding: 14px 16px; align-items: start;
 }
 .col { min-width: 0; }
-.col.side { position: sticky; top: 64px; max-height: calc(100vh - 78px); overflow-y: auto; }
+.col.side, .col.mid { position: sticky; top: 64px; max-height: calc(100vh - 78px); overflow-y: auto; }
 
 .resizer {
   align-self: stretch; position: sticky; top: 64px; height: calc(100vh - 78px);
@@ -210,6 +210,7 @@ body.resizing { cursor: col-resize; user-select: none; }
   .builder { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 14px; }
   .resizer { display: none; }
   .col.side { grid-column: 1 / -1; position: static; max-height: none; }
+  .col.mid { position: static; max-height: none; }
 }
 @media (max-width: 760px) {
   .builder { grid-template-columns: minmax(0, 1fr); padding: 12px 16px; }
@@ -502,4 +503,16 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
   --accent: #e3342f; --accent-fg: #fff4e6; --accent-soft: #3a1714;
   --good: #9be06a; --bad: #ff8a6a; --warn: #ffcc1a; --tag: #292a18;
   color-scheme: dark;
+}
+
+/*
+ * Desktop: the builder fills the window exactly and each column scrolls on its own,
+ * so the page itself never scrolls (whatever height the header has in a given theme).
+ */
+@media (min-width: 1151px) {
+  .builder-page { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  .builder-page > .builder-head { position: relative; flex: none; }
+  .builder { flex: 1; min-height: 0; align-items: stretch; }
+  .builder > .col { position: static; height: 100%; max-height: none; overflow-y: auto; }
+  .builder > .resizer { position: static; height: auto; align-self: stretch; }
 }

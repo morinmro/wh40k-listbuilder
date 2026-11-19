@@ -116,6 +116,27 @@ describe('unitLoadout', () => {
     expect(lo.problems).toEqual([]);
     expect([...lo.parts[0]!.gear.values()].map((g) => g.name).sort()).toEqual(['Plasma pistol', 'Power fist']);
   });
+  it('keeps a named model\'s gear for its own options when "any model" options are taken', () => {
+    // 1 Chief + 4 Sappers, all with pistol and club. "Any number of models" swaps don't
+    // eat the Chief's gear before the Chief's own swaps, and paired items come from one model.
+    const parts2 = ['Chief', 'Sappers'];
+    const o = (line: number, html: string) => ({ ...parseWargearOption(line, html, parts2), line }) as WargearOption;
+    const d = ds({
+      compositions: [[{ line: 1, min: 1, max: 1, name: 'Chief' }, { line: 2, min: 4, max: 9, name: 'Sappers' }]],
+      loadoutHtml: 'Every model is equipped with: pistol; club.',
+      wargearOptions: [
+        o(1, '1 Sapper’s pistol and club can be replaced with 1 flamer and 1 close combat weapon.'),
+        o(2, '1 Sapper’s pistol and club can be replaced with 1 pistol, 1 mine and 1 close combat weapon.'),
+        o(3, 'Any number of models can each have their pistol and club replaced with 1 shotgun and 1 close combat weapon.'),
+        o(4, `The Chief’s pistol can be replaced with one of the following:${ul('1 plasma pistol', '1 bolt pistol')}`),
+        o(5, `The Chief’s club can be replaced with one of the following:${ul('1 power weapon', '1 chainsword')}`),
+      ],
+    });
+    const lo = unitLoadout(d, unit(5, { 1: [1], 2: [1], 3: [2], 4: [1, 0], 5: [1, 0] }));
+    expect(lo.problems).toEqual([]);
+    expect(gear(lo, 0)).toEqual({ 'Plasma pistol': 1, 'Power weapon': 1 });
+    expect(gear(lo, 1)).toEqual({ Flamer: 1, Pistol: 1, Mine: 1, Shotgun: 2, 'Close combat weapon': 4 });
+  });
   it('computes limits from unit size', () => {
     const parts10 = defaultLoadout(squad, 0, 10);
     expect(squad.wargearOptions.map((o) => optionMax(o, parts10, 10))).toEqual([1, 2, 2]);
