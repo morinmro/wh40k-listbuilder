@@ -598,3 +598,6 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
 /* Allies */
 .ally-hint { margin: 2px 0 4px 1.6em; }
 .tag.ally { color: var(--fg); border: 1px dashed var(--line-strong); background: transparent; }
+
+/* Home page footer: fan-project disclaimer */
+.site-footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); text-align: center; line-height: 1.5; }

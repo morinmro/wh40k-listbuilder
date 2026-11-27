@@ -7,6 +7,20 @@ An offline army list builder for Warhammer 40,000 (11th edition) that runs in yo
 > generated from them and the import reports are all git-ignored, and a pre-commit
 > hook refuses to commit them.
 
+## Disclaimer
+
+This is an unofficial fan project. It is not affiliated with, endorsed by, sponsored
+by or approved by Games Workshop Limited.
+
+Warhammer, Warhammer 40,000, 40K, the names of factions, units, characters, rules and
+places, and all associated marks, logos and imagery are trademarks and/or copyright of
+Games Workshop Limited, used here without permission, only to identify what the tool
+works with. No challenge to their status is intended.
+
+This repository contains no Games Workshop rules text, datasheets, points values or
+artwork. You supply your own data files, and you are responsible for having the right
+to use them. The project is non-commercial and intended for personal use.
+
 ## Setup
 
 Requires [Node.js](https://nodejs.org/) LTS.
@@ -93,3 +107,20 @@ tests/            Unit tests
 - [x] Chapter-only detachments (detected from their rules text)
 - [ ] Verify the Space Marine chapter rules: choosing a chapter hides and flags other chapters' units; without a chapter, mixing chapters is flagged; a chapter detachment needs its chapter. Saga of the Beastslayer, Blade of Ultramar, Medusa's Wrath and Shadowmark Talon name no chapter in their rules, so they are open to any chapter
 - Later: data-change warnings for saved lists, more export formats, saved list versions, list comparison, collection tracking
+
+## License
+
+Copyright (C) 2026 morinmro
+
+This program is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software Foundation,
+either version 3 of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the [GNU General Public License](LICENSE) for more details.
+
+The license covers this project's own code, themes and mottos only. It grants no
+rights to any Games Workshop material (see [Disclaimer](#disclaimer)). The bundled
+heading fonts keep their own open licenses (SIL Open Font License or Apache 2.0),
+as listed in each font's package.

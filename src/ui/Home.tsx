@@ -157,6 +157,11 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
           </ul>
         )}
       </section>
+
+      <footer className="site-footer muted small">
+        Unofficial fan project, not affiliated with or endorsed by Games Workshop. Warhammer 40,000 and
+        related names are trademarks of Games Workshop Limited. Free software under the GNU GPL v3.
+      </footer>
     </main>
   );
 }
