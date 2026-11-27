@@ -22,8 +22,9 @@ import {
   DATA_FORMAT_VERSION,
   type AbilityDef, type CoreData, type DataIndex, type Datasheet,
   type DatasheetAbility, type Detachment, type Enhancement, type FactionData, type SourceInfo,
-  type Stratagem, type WeaponProfile,
+  type KeywordGrant, type Stratagem, type UnitRequirement, type WeaponProfile,
 } from '../../src/shared/types.ts';
+import { makeResolver, parseKeywordRules, type UnitRef } from './keywords.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const args = process.argv.slice(2);
@@ -395,6 +396,34 @@ for (const r of detachmentsCsv) {
 const allDispositions = new Map<string, number>();
 for (const list of detachmentsByFaction.values())
   for (const d of list) for (const disp of d.dispositions) allDispositions.set(disp, (allDispositions.get(disp) ?? 0) + 1);
+
+// Keyword grants (Battleline / Character) in detachment rules.
+for (const [fid, dets] of detachmentsByFaction) {
+  const units: UnitRef[] = datasheets
+    .filter((d) => d.factionId === fid)
+    .map((d) => ({ id: d.id, name: d.name, keywords: d.keywords.map((k) => k.keyword), isEpicHero: d.isEpicHero }));
+  const resolveUnits = makeResolver(units);
+  const nameOf = (id: string) => units.find((u) => u.id === id)?.name ?? id;
+  for (const d of dets) {
+    if (d.isBoardingActions) continue;
+    const grants: KeywordGrant[] = [];
+    const requirements: UnitRequirement[] = [];
+    for (const rule of d.rules) {
+      const parsed = parseKeywordRules(toPlainText(rule.descriptionHtml), resolveUnits, units);
+      for (const g of parsed.grants) grants.push({ ...g, id: `${d.id}:${grants.length}`, rule: rule.name });
+      for (const r of parsed.requirements) requirements.push({ ...r, rule: rule.name });
+      for (const u of parsed.unresolved) report.issue('Keyword grants naming units not found', `${d.name} (${fid}): ${u}`);
+    }
+    if (grants.length) d.keywordGrants = grants;
+    if (requirements.length) d.unitRequirements = requirements;
+    for (const g of grants) {
+      const pick = g.choose ? (g.choose.max == null ? 'any number' : g.choose.min === g.choose.max ? `exactly ${g.choose.max}` : `up to ${g.choose.max}`) : '';
+      const when = g.warlord ? ` if the Warlord is ${g.warlord.text}` : g.choose ? ` (player picks ${pick})` : '';
+      report.note('Keyword grants (from detachment rules)', `${d.name} (${fid}): ${g.keyword} for ${g.targets}${when} → ${g.datasheetIds.map(nameOf).join(', ')}`);
+    }
+    for (const r of requirements) report.note('Unit requirements (from detachment rules)', `${d.name} (${fid}): ${r.text}`);
+  }
+}
 
 // ---------- Enhancements ----------
 const enhDatasheets = groupBy(dsEnhancements, 'enhancement_id');

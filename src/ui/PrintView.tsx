@@ -89,7 +89,7 @@ export function PrintView({ list, f, onClose }: { list: ArmyList; f: FactionInde
                       <>
                         {ds?.name ?? 'Unknown unit'}
                         {units.length > 1 && <span className="ps-count">×{units.length}</span>}
-                        {first.isWarlord && <span className="ps-tag">Warlord</span>}
+                        {units.some((x) => x.isWarlord) && <span className="ps-tag">Warlord</span>}
                       </>
                     )}
                     {profiles.length > 1 && m && <div className="ps-profile">{m.name}</div>}

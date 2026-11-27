@@ -122,6 +122,8 @@ tests/            Unit tests
 - [x] Wargear options with legality checks and per-item wargear costs
 - [x] Allies: Assigned Agents, Freeblades, Dreadblades and Daemonic Pact, with their limits
 - [x] Chapter-only detachments (detected from their rules text)
+- [x] Keywords from detachment rules: Battleline and Character grants (including Warlord conditions and "select units" picks) change copy limits, categories, Warlord and enhancement checks
+- [ ] Other detachment list-building rules: extra copies of named characters (e.g. "up to three of each"), detachments that let a different faction's Character be Warlord
 - [x] Combat calculator: a list unit against any unit, with weapon abilities and manual modifiers
 - [ ] Combat calculator: read unit abilities, enhancements and detachment rules automatically; attacker from any faction; launch it from a unit in the roster
 - [ ] Verify the Space Marine chapter rules: choosing a chapter hides and flags other chapters' units; without a chapter, mixing chapters is flagged; a chapter detachment needs its chapter. Saga of the Beastslayer, Blade of Ultramar, Medusa's Wrath and Shadowmark Talon name no chapter in their rules, so they are open to any chapter

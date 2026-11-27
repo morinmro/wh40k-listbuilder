@@ -6,6 +6,7 @@ import {
   attachedLeaders, enhancementBlocker, enhancementChoices, isLeader, leaderTargets,
 } from '../model/rules.ts';
 import { duplicateUnit, removeUnit, updateUnit } from '../model/edit.ts';
+import { inactiveBattleline, listGrants, pickableGrants, titleCase, unitKeywords } from '../model/keywords.ts';
 import type { Issue } from '../model/validate.ts';
 import { DatasheetView } from './DatasheetView.tsx';
 import { Html } from './Html.tsx';
@@ -52,6 +53,18 @@ export function UnitEditor({ list, f, unit, issues, onChange, onSelect }: Props)
   const targets = leaderTargets(list, f, unit);
   const attached = unit.attachedToUid ? list.units.find((u) => u.uid === unit.attachedToUid) : undefined;
   const leaders = attachedLeaders(list, unit.uid);
+
+  // Keywords from detachment rules
+  const grants = listGrants(list, f);
+  const kw = unitKeywords(grants, ds, unit);
+  const pickable = pickableGrants(grants, ds);
+  const inactive = inactiveBattleline(grants, ds);
+  const togglePick = (id: string, on: boolean) => {
+    const picks = new Set(unit.keywordPicks ?? []);
+    if (on) picks.add(id);
+    else picks.delete(id);
+    patch({ keywordPicks: [...picks] });
+  };
 
   return (
     <section className="card editor">
@@ -107,7 +120,39 @@ export function UnitEditor({ list, f, unit, issues, onChange, onSelect }: Props)
 
         <WargearEditor ds={ds} unit={unit} onChange={(wargear) => patch({ wargear })} />
 
-        {(offered.length > 0 || ds.isCharacter) && (
+        {(kw.granted.length > 0 || pickable.length > 0 || inactive) && (
+          <div className="field granted-keywords">
+            Keywords from detachments
+            {kw.granted
+              .filter((g) => !g.grant.choose)
+              .map((g) => (
+                <span key={g.keyword} className="value small">
+                  <span className="tag granted">{g.keyword}</span> {g.source}: {g.grant.rule}
+                </span>
+              ))}
+            {inactive && (
+              <span className="value small muted">
+                Not Battleline yet: {inactive.detachment.name} {inactive.reason}.
+              </span>
+            )}
+            {pickable.map((s) => {
+              const c = s.grant.choose!;
+              const chosen = list.units.filter((u) => u.keywordPicks?.includes(s.grant.id)).length;
+              const rule = c.max == null ? 'choose any number' : c.min === c.max ? `choose exactly ${c.max}` : `choose up to ${c.max}`;
+              return (
+                <label key={s.grant.id} className="toggle value">
+                  <input type="checkbox" checked={!!unit.keywordPicks?.includes(s.grant.id)} onChange={(e) => togglePick(s.grant.id, e.target.checked)} />
+                  Gains {s.grant.keyword}
+                  <span className="muted small">
+                    ({s.detachment.name}: {titleCase(s.grant.targets)} units, {rule}; {chosen} chosen)
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        )}
+
+        {(offered.length > 0 || kw.isCharacter) && (
           <label className="field">
             Enhancement / upgrade
             <select value={unit.enhancementId ?? ''} onChange={(e) => patch({ enhancementId: e.target.value || null })}>
@@ -157,7 +202,7 @@ export function UnitEditor({ list, f, unit, issues, onChange, onSelect }: Props)
           </div>
         )}
 
-        {ds.isCharacter && (
+        {(kw.isCharacter || unit.isWarlord) && (
           <label className="toggle">
             <input type="checkbox" checked={unit.isWarlord} onChange={(e) => patch({ isWarlord: e.target.checked })} />
             Warlord

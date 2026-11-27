@@ -3,6 +3,7 @@ import type { FactionIndex } from '../model/faction.ts';
 import type { ArmyList } from '../model/list.ts';
 import { unitPoints } from '../model/points.ts';
 import { BROWSER_GROUPS, browserGroupOf } from '../model/sections.ts';
+import { listGrants, unitKeywords } from '../model/keywords.ts';
 import type { Issue } from '../model/validate.ts';
 import { loadoutSummary } from '../model/wargear.ts';
 import { useThemeSettings } from '../theme.ts';
@@ -39,6 +40,8 @@ export function Roster({ list, f, issues, selectedUid, onSelect, onDuplicate, on
     const u = list.units.find((x) => x.uid === uid);
     return (u && f.datasheets.get(u.datasheetId)?.name) ?? '?';
   };
+  // Keywords the detachments give units (Battleline, Character) move them between categories.
+  const grants = listGrants(list, f);
 
   if (list.units.length === 0) {
     return (
@@ -56,17 +59,23 @@ export function Roster({ list, f, issues, selectedUid, onSelect, onDuplicate, on
       {[...BROWSER_GROUPS, 'Allies'].map((section) => {
         const units = list.units.filter((u) => {
           const ds = f.datasheets.get(u.datasheetId);
-          return ds ? (f.allyRuleOf(ds) ? 'Allies' : browserGroupOf(ds)) === section : section === 'Other';
+          return ds ? (f.allyRuleOf(ds) ? 'Allies' : browserGroupOf(ds, unitKeywords(grants, ds, u))) === section : section === 'Other';
         });
         if (!units.length) return null;
         return (
           <div key={section} className="roster-section">
-            <h3>{section}</h3>
+            <div className="roster-section-head">
+              <h3>{section}</h3>
+              <span className="muted small">
+                {units.length} unit{units.length === 1 ? '' : 's'} · {units.reduce((s, u) => s + unitPoints(list, u, f).total, 0)} pts
+              </span>
+            </div>
             <ul className="roster">
               {units.map((u) => {
                 const ds = f.datasheets.get(u.datasheetId);
                 const pts = unitPoints(list, u, f);
                 const enh = u.enhancementId ? f.enhancements.get(u.enhancementId) : undefined;
+                const granted = ds ? unitKeywords(grants, ds, u).granted : [];
                 const leaders = list.units.filter((x) => x.attachedToUid === u.uid);
                 const unitIssues = issues.filter((i) => i.unitUid === u.uid);
                 const hasError = unitIssues.some((i) => i.severity === 'error');
@@ -108,6 +117,9 @@ export function Roster({ list, f, issues, selectedUid, onSelect, onDuplicate, on
                       </span>
                       <span className="roster-tags">
                         {u.isWarlord && <span className="tag warlord">Warlord</span>}
+                        {granted.map((g) => (
+                          <span key={g.keyword} className="tag granted" title={`From ${g.source}: ${g.grant.rule}`}>{g.keyword} · {g.source}</span>
+                        ))}
                         {ds?.isEpicHero && <span className="tag">Epic Hero</span>}
                         {ds?.isLegends && <span className="tag legends">Legends</span>}
                         {ds && f.allyRuleOf(ds) && <span className="tag ally">Ally · {f.allyRuleOf(ds)!.name}</span>}

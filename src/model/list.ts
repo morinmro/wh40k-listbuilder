@@ -60,6 +60,11 @@ export interface ListUnit {
    * (index matches WargearOption.choices). Missing = default loadout.
    */
   wargear: Record<string, number[]>;
+  /**
+   * Keyword grants (KeywordGrant.id) the player picked this unit for, e.g. the Titanic
+   * units a Steel Hammer army makes Characters.
+   */
+  keywordPicks?: string[];
 }
 
 export function newId(): string {

@@ -30,6 +30,7 @@ import type { FactionIndex } from '../model/faction.ts';
 import { unitPoints } from '../model/points.ts';
 import { attachedLeaders, dpTotal, selectedDetachments } from '../model/rules.ts';
 import { SECTIONS, sectionOf, type Section } from '../model/sections.ts';
+import { listGrants, unitKeywords } from '../model/keywords.ts';
 import { unitLoadout, type Gear } from '../model/wargear.ts';
 
 /** Between a unit's name and its points ("Fuegan 130 Points"). */
@@ -68,6 +69,7 @@ const SECTION_SINGULAR: Record<Section, string> = {
 };
 
 export function exportListText(list: ArmyList, f: FactionIndex): string {
+  const grants = listGrants(list, f);
   const size = battleSize(list.battleSize);
   const out: string[] = [list.name, f.data.name];
   if (list.chapter) out.push(list.chapter);
@@ -107,7 +109,7 @@ export function exportListText(list: ArmyList, f: FactionIndex): string {
       out.push(`Attached unit ${i + 1}`);
       const role = (u: ListUnit) => {
         const ds = f.datasheets.get(u.datasheetId);
-        const s = ds ? SECTION_SINGULAR[sectionOf(ds)] : '';
+        const s = ds ? SECTION_SINGULAR[sectionOf(ds, unitKeywords(grants, ds, u))] : '';
         return s ? ` (${s})` : '';
       };
       for (const l of g.regular) unitBlock(l, `Leader${role(l)}`);
@@ -119,7 +121,7 @@ export function exportListText(list: ArmyList, f: FactionIndex): string {
   for (const section of SECTIONS) {
     const units = list.units.filter((u) => {
       const ds = f.datasheets.get(u.datasheetId);
-      return !inGroup.has(u.uid) && ds && sectionOf(ds) === section;
+      return !inGroup.has(u.uid) && ds && sectionOf(ds, unitKeywords(grants, ds, u)) === section;
     });
     if (!units.length) continue;
     out.push(section.toUpperCase());

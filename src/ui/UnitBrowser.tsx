@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { Datasheet } from '../shared/types.ts';
 import { datasheetChapter, type FactionIndex } from '../model/faction.ts';
 import type { ArmyList } from '../model/list.ts';
-import { copyLimit } from '../model/rules.ts';
+import { grantedKeywords, listCopyLimit, listGrants, unitKeywords } from '../model/keywords.ts';
 import { BROWSER_GROUPS, browserGroupOf } from '../model/sections.ts';
 import { loadPref, savePref } from '../data/storage.ts';
 import { DatasheetView } from './DatasheetView.tsx';
@@ -42,6 +42,9 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
     return m;
   }, [list.units]);
 
+  // Detachment rules can make units Battleline (grants the player picks units for don't count here).
+  const grants = useMemo(() => listGrants(list, f), [list, f]);
+
   const q = query.trim().toLowerCase();
   const matches = (d: Datasheet) => (showLegends || !d.isLegends) && (!q || d.name.toLowerCase().includes(q) || d.keywords.some((k) => k.keyword.toLowerCase() === q));
   const visible = f.data.datasheets
@@ -57,7 +60,7 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
 
   // Native groups, then one group per ally rule.
   const groups: { key: string; title: string; hint?: string; ally: boolean; rows: Datasheet[] }[] = [
-    ...BROWSER_GROUPS.map((g) => ({ key: g as string, title: g as string, ally: false, rows: visible.filter((d) => browserGroupOf(d) === g) })),
+    ...BROWSER_GROUPS.map((g) => ({ key: g as string, title: g as string, ally: false, rows: visible.filter((d) => browserGroupOf(d, unitKeywords(grants, d)) === g) })),
     ...(showAllies
       ? f.allyGroups.map((ag) => ({
           key: `Allies: ${ag.rule.name}`,
@@ -127,7 +130,8 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
             {open && <ul className="browser-list">
               {rows.map((d) => {
                 const n = counts.get(d.id) ?? 0;
-                const limit = copyLimit(d);
+                const limit = listCopyLimit(grants, d);
+                const granted = grantedKeywords(grants, d);
                 const pts = fromPoints(d, ally);
                 return (
                   <li key={d.id}>
@@ -135,6 +139,9 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
                       <button className="link browser-name" onClick={() => setPreviewId(previewId === d.id ? null : d.id)} aria-expanded={previewId === d.id}>
                         {d.name}
                         {d.isLegends && <span className="tag legends">Legends</span>}
+                        {granted.map((g) => (
+                          <span key={g.keyword} className="tag granted" title={`From ${g.source}: ${g.grant.rule}`}>{g.keyword}</span>
+                        ))}
                       </button>
                       <span className="muted small">{pts === null ? 'no pts' : `${pts}`}</span>
                       <span className={`small ${n > limit ? 'bad' : 'muted'}`}>{n}/{limit}</span>

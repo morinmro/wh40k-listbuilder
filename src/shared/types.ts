@@ -288,6 +288,38 @@ export interface Detachment {
    */
   chapter?: string | null;
   rules: DetachmentRule[];
+  /** Keywords the detachment gives units (only those that matter for list building). */
+  keywordGrants?: KeywordGrant[];
+  /** "Your army must include three or more WAR DOG units." */
+  unitRequirements?: UnitRequirement[];
+}
+
+/**
+ * A detachment rule giving units a keyword, e.g. "WAR DOG units from your army have the
+ * BATTLELINE keyword".
+ */
+export interface KeywordGrant {
+  /** Unique within the faction: `${detachmentId}:${n}`. */
+  id: string;
+  /** Detachment rule name. */
+  rule: string;
+  /** 'Battleline' | 'Character' */
+  keyword: string;
+  /** The units as the rule names them, e.g. "TEMPESTUS SCIONS". */
+  targets: string;
+  /** Datasheets the rule covers. */
+  datasheetIds: string[];
+  /** Only while the Warlord is one of these datasheets. */
+  warlord: { text: string; datasheetIds: string[] } | null;
+  /** The player picks which units get it: at least `min`, at most `max` (null = any number). */
+  choose: { min: number; max: number | null } | null;
+}
+
+export interface UnitRequirement {
+  rule: string;
+  text: string;
+  min: number;
+  datasheetIds: string[];
 }
 
 export interface DetachmentRule {

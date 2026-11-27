@@ -671,3 +671,18 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
 .combat-chart.dense { gap: 1px; }
 .combat-chart.dense .bar-val { font-size: 0.6rem; }
 .combat-chart.dense .bar-col:nth-child(even) .bar-label { visibility: hidden; }
+
+/* ---- Roster categories ---- */
+.roster-section + .roster-section { margin-top: 16px; }
+.roster-section-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  margin: 10px 0 8px; padding: 5px 10px;
+  background: var(--accent-soft); border-left: 3px solid var(--accent); border-radius: 0 6px 6px 0;
+}
+.roster-section-head h3 { margin: 0; color: var(--fg); font-weight: 700; }
+.roster-section-head .small { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Keywords granted by detachment rules */
+.tag.granted { background: var(--accent-soft); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.granted-keywords { gap: 6px; }
+.granted-keywords .value { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

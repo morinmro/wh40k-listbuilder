@@ -28,16 +28,22 @@ export const BROWSER_GROUPS = [
   'Monsters', 'Beasts & Swarms', 'Dedicated Transports', 'Aircraft', 'Fortifications', 'Other',
 ] as const;
 
-export function browserGroupOf(ds: Datasheet): string {
+/** Battleline / Character as the list sees them (detachments can grant them). */
+export interface RoleKeywords {
+  isBattleline: boolean;
+  isCharacter: boolean;
+}
+
+export function browserGroupOf(ds: Datasheet, kw: RoleKeywords = ds): string {
   if (ds.isEpicHero) return 'Epic Heroes';
-  const section = sectionOf(ds);
+  const section = sectionOf(ds, kw);
   if (section !== 'Other Datasheets') return section;
   return TYPE_GROUPS.find(([kw]) => hasKeyword(ds, kw))?.[1] ?? 'Other';
 }
 
-export function sectionOf(ds: Datasheet): Section {
-  if (ds.isCharacter) return 'Characters';
-  if (ds.isBattleline) return 'Battleline';
+export function sectionOf(ds: Datasheet, kw: RoleKeywords = ds): Section {
+  if (kw.isCharacter) return 'Characters';
+  if (kw.isBattleline) return 'Battleline';
   if (hasKeyword(ds, 'Dedicated Transport')) return 'Dedicated Transports';
   return 'Other Datasheets';
 }

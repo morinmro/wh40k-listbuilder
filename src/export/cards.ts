@@ -8,6 +8,7 @@ import type { ArmyList, ListUnit } from '../model/list.ts';
 import type { FactionIndex } from '../model/faction.ts';
 import { unitPoints } from '../model/points.ts';
 import { BROWSER_GROUPS, browserGroupOf } from '../model/sections.ts';
+import { listGrants, unitKeywords } from '../model/keywords.ts';
 import { itemKey, loadoutSummary, unitLoadout, type SummaryLine } from '../model/wargear.ts';
 
 export interface UnitCard {
@@ -71,15 +72,16 @@ export function cardGear(ds: Datasheet, unit: ListUnit) {
   };
 }
 
-/** Same datasheet, size, composition, wargear, enhancement and Warlord status. */
+/** Same datasheet, size, composition, wargear, enhancement and keyword picks. Warlord status doesn't count. */
 export function cardSignature(u: ListUnit): string {
   const wargear = Object.entries(u.wargear ?? {})
     .filter(([, v]) => v.some((n) => n > 0))
     .sort(([a], [b]) => a.localeCompare(b));
-  return JSON.stringify([u.datasheetId, u.models, u.compositionIndex, u.pointsLabel, u.enhancementId, u.isWarlord, wargear]);
+  return JSON.stringify([u.datasheetId, u.models, u.compositionIndex, u.pointsLabel, u.enhancementId, wargear, [...(u.keywordPicks ?? [])].sort()]);
 }
 
 export function buildCards(list: ArmyList, f: FactionIndex, opts: { combineIdentical: boolean }): UnitCard[] {
+  const grants = listGrants(list, f);
   const cards: UnitCard[] = [];
   const byKey = new Map<string, UnitCard>();
   for (const u of list.units) {
@@ -91,6 +93,7 @@ export function buildCards(list: ArmyList, f: FactionIndex, opts: { combineIdent
     if (existing) {
       existing.units.push(u);
       existing.points.push(pts);
+      if (u.isWarlord) existing.isWarlord = true;
       continue;
     }
     const gear = cardGear(ds, u);
@@ -99,7 +102,7 @@ export function buildCards(list: ArmyList, f: FactionIndex, opts: { combineIdent
       ds,
       units: [u],
       points: [pts],
-      group: browserGroupOf(ds),
+      group: browserGroupOf(ds, unitKeywords(grants, ds, u)),
       loadout: loadoutSummary(ds, u),
       weapons: gear.weapons,
       otherWargear: gear.otherWargear,

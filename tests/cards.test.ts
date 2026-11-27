@@ -103,3 +103,13 @@ describe('backups', () => {
     expect(dedupeNames([a, a], [a]).map((l) => l.name)).toEqual(['Armour (imported)', 'Armour (imported 2)']);
   });
 });
+
+describe('combining ignores Warlord status', () => {
+  it('puts the Warlord with identical units and keeps the Warlord mark', () => {
+    const cards = buildCards(list([u('a'), { ...u('b'), isWarlord: true }]), f, { combineIdentical: true });
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.isWarlord).toBe(true);
+    const rows = summaryRows(list([{ ...u('a'), isWarlord: true }, u('b')]), f, { combineIdentical: true });
+    expect(rows.map((r) => r.units.length)).toEqual([2]);
+  });
+});

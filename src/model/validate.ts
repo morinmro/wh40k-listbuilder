@@ -8,8 +8,9 @@ import { battleSize, DP_HARD_CAP } from './list.ts';
 import { datasheetChapter, type FactionIndex } from './faction.ts';
 import { listPoints, unitPoints, sizeChoices } from './points.ts';
 import { unitLoadout } from './wargear.ts';
+import { inactiveBattleline, listCopyLimit, listGrants, titleCase, unitKeywords } from './keywords.ts';
 import {
-  attachedLeaders, availableDispositions, canLead, combinedUnit, copyLimit, dpTotal, enhancementCopies,
+  attachedLeaders, availableDispositions, canLead, combinedUnit, dpTotal, enhancementCopies,
   enhancementFits, leaderSetProblem, selectedDetachments,
 } from './rules.ts';
 
@@ -67,15 +68,28 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
     add('error', 'bad-disposition', `None of your detachments allow the ${list.disposition} disposition.`);
   }
 
+  const grants = listGrants(list, f);
+  const kwOf = (u: ListUnit) => {
+    const ds = f.datasheets.get(u.datasheetId);
+    return ds ? unitKeywords(grants, ds, u) : null;
+  };
+
   // ----- Units: datasheet copies -----
   const byDatasheet = new Map<string, number>();
   for (const u of list.units) byDatasheet.set(u.datasheetId, (byDatasheet.get(u.datasheetId) ?? 0) + 1);
   for (const [id, n] of byDatasheet) {
     const ds = f.datasheets.get(id);
     if (!ds) continue;
-    const limit = copyLimit(ds);
+    const limit = listCopyLimit(grants, ds);
     if (n > limit) {
-      const why = ds.isEpicHero ? 'Epic Heroes are unique' : ds.isBattleline ? 'Battleline limit is 6' : 'limit is 3';
+      const inactive = inactiveBattleline(grants, ds);
+      const why = ds.isEpicHero
+        ? 'Epic Heroes are unique'
+        : limit === 6
+          ? 'Battleline limit is 6'
+          : inactive && n <= 6
+            ? `limit is 3 (Battleline from ${inactive.detachment.name} ${inactive.reason})`
+            : 'limit is 3';
       add('error', 'too-many-copies', `${n} × ${ds.name}: ${why}.`);
     }
   }
@@ -156,6 +170,30 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
   // ----- Allies -----
   validateAllies(list, f, add);
 
+  // ----- Keyword grants the player picks units for, and unit requirements -----
+  for (const s of grants) {
+    const c = s.grant.choose;
+    if (!c) continue;
+    const picked = list.units.filter((u) => u.keywordPicks?.includes(s.grant.id) && s.grant.datasheetIds.includes(u.datasheetId));
+    const what = `${s.detachment.name}: ${titleCase(s.grant.targets)} units chosen to gain ${s.grant.keyword}`;
+    if (c.max != null && c.min === c.max && picked.length !== c.max) add('error', 'keyword-picks', `${what}: choose exactly ${c.max} (${picked.length} chosen).`);
+    else if (c.max != null && picked.length > c.max) add('error', 'keyword-picks', `${what}: at most ${c.max} (${picked.length} chosen).`);
+    else if (picked.length < c.min) add('error', 'keyword-picks', `${what}: at least ${c.min} (${picked.length} chosen).`);
+  }
+  for (const d of dets)
+    for (const r of d.unitRequirements ?? []) {
+      const n = list.units.filter((u) => r.datasheetIds.includes(u.datasheetId)).length;
+      if (n < r.min) add('error', 'unit-requirement', `${d.name}: ${r.text.replace(/.$/, '')} (you have ${n}).`);
+    }
+  // Enhancements from a detachment that makes chosen units Characters need a chosen unit.
+  for (const u of list.units) {
+    const e = u.enhancementId ? f.enhancements.get(u.enhancementId) : undefined;
+    const ds = f.datasheets.get(u.datasheetId);
+    if (!e || !ds || e.isUpgrade || kwOf(u)?.isCharacter) continue;
+    const pick = grants.find((s) => s.detachment.id === e.detachmentId && s.grant.choose && s.grant.keyword === 'Character' && s.grant.datasheetIds.includes(ds.id));
+    if (pick) add('error', 'enhancement-needs-character', `${ds.name} must be chosen to gain Character (${pick.detachment.name}) to take ${e.name}.`, u.uid);
+  }
+
   // ----- Warlord -----
   const warlords = list.units.filter((u) => u.isWarlord);
   const forced = list.units.filter((u) => f.datasheets.get(u.datasheetId)?.mustBeWarlord);
@@ -163,13 +201,13 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
     add('error', 'no-units', 'Add units to your army.');
     add('error', 'no-warlord', 'Your army needs a Warlord: add a Character and mark it as Warlord.');
   } else if (warlords.length === 0) {
-    const hasCharacter = list.units.some((u) => f.datasheets.get(u.datasheetId)?.isCharacter);
+    const hasCharacter = list.units.some((u) => kwOf(u)?.isCharacter);
     add('error', 'no-warlord', hasCharacter ? 'Choose a Warlord.' : 'Your army needs a Warlord: add a Character and mark it as Warlord.');
   }
   if (warlords.length > 1) add('error', 'many-warlords', `${warlords.length} units are marked Warlord; choose one.`);
   for (const w of warlords) {
     const ds = f.datasheets.get(w.datasheetId);
-    if (ds && !ds.isCharacter) add('error', 'warlord-not-character', `${ds.name} isn't a Character, so it can't be your Warlord.`, w.uid);
+    if (ds && !kwOf(w)?.isCharacter) add('error', 'warlord-not-character', `${ds.name} isn't a Character, so it can't be your Warlord.`, w.uid);
   }
   // Units that "must be your Warlord": several may be taken, but one of them must be the Warlord.
   if (forced.length && !forced.some((u) => u.isWarlord)) {

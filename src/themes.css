@@ -13,7 +13,7 @@
   font-family: var(--font-name, var(--font-head, inherit));
 }
 /* One small ornament before section labels */
-:root[data-fx='on'] :is(.ds-label, .roster-section > h3, .rules-det > h3, .group-head h3)::before {
+:root[data-fx='on'] :is(.ds-label, .roster-section-head > h3, .rules-det > h3, .group-head h3)::before {
   content: var(--ornament, '');
   color: var(--ornament-color, var(--accent));
 }

@@ -30,6 +30,8 @@ export function duplicateUnit(list: ArmyList, uid: string, newUid: string = newI
     isWarlord: false,
     enhancementId: null,
     attachedToUid: null,
+    // Like enhancements, "this unit gains Character" picks are per unit, not copied.
+    keywordPicks: [],
     // Own copy of the choices, so the two units never share arrays.
     wargear: Object.fromEntries(Object.entries(src.wargear ?? {}).map(([k, v]) => [k, [...v]])),
   };
