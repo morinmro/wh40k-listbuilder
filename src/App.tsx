@@ -51,7 +51,7 @@ export function App() {
       )}
       {saveFailed && <div className="banner warn">Couldn't save lists in this browser's storage. Export your list to keep it.</div>}
       {active ? (
-        <Builder list={active} index={index} onChange={updateActive} onClose={() => setActiveId(null)} />
+        <Builder list={active} lists={lists} index={index} onChange={updateActive} onClose={() => setActiveId(null)} />
       ) : (
         <Home
           index={index}

@@ -120,7 +120,7 @@ export function attackerUnits(list: ArmyList, datasheet: (id: string) => Datashe
   return out;
 }
 
-const lowerKeywords = (ds: Datasheet) => new Set(ds.keywords.map((k) => k.keyword.toLowerCase()));
+export const lowerKeywords = (ds: Datasheet) => new Set(ds.keywords.map((k) => k.keyword.toLowerCase()));
 
 export function feelNoPain(ds: Datasheet): number | null {
   let best: number | null = null;
@@ -198,4 +198,17 @@ export function buildTarget(ds: Datasheet, opts: TargetOptions): Target {
     if (opts.fnp != null && (g.fnp == null || opts.fnp < g.fnp)) g.fnp = opts.fnp;
   }
   return { name, groups, keywords };
+}
+
+export const isPistol = (w: AttackerWeapon) => w.profiles.every((p) => /\bpistol\b/i.test(p.abilitiesHtml));
+
+/**
+ * How many of a weapon fire by default. A model that has a Pistol and other ranged
+ * weapons shoots the other weapons, so those models' pistols don't count.
+ */
+export function defaultCount(w: AttackerWeapon, all: AttackerWeapon[]): number {
+  if (w.kind !== 'Ranged' || !isPistol(w)) return w.count;
+  const hasOtherGun = (part: string) =>
+    all.some((x) => x !== w && x.unitName === w.unitName && x.kind === 'Ranged' && !isPistol(x) && (x.parts.get(part) ?? 0) > 0);
+  return [...w.parts].reduce((s, [part, n]) => s + (hasOtherGun(part) ? 0 : n), 0);
 }

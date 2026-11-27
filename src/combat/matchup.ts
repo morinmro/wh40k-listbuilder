@@ -1,0 +1,246 @@
+/**
+ * List vs list: every unit of one list attacking every unit of another, using the
+ * combat engine. This file builds the inputs (targets from a list, which weapons each
+ * attacker uses against each target) and summarises the results.
+ */
+import type { ArmyList } from '../model/list.ts';
+import type { FactionIndex } from '../model/faction.ts';
+import { unitPoints } from '../model/points.ts';
+import { cardSignature } from '../export/cards.ts';
+import { diceMean, percentile, simulate, targetModels, weaponConfig, type SimResult, type Situation, type Target, type Weapon } from './engine.ts';
+import { attackerUnits, defaultCount, lowerKeywords, modelGroups, toWeapon, unitWeapons, type AttackerUnit, type AttackerWeapon } from './units.ts';
+
+export type Phase = Situation['phase'];
+
+/** Units of a list as they appear in the matrix: one entry per unit, or per set of identical units. */
+interface UnitGroup {
+  units: AttackerUnit[];
+  label: string;
+}
+
+/**
+ * Same datasheet, size, composition, wargear, enhancement and keyword picks, for the unit
+ * and each attached Leader (as for combined cards in the printed roster).
+ */
+const groupSignature = (a: AttackerUnit) => a.members.map((m) => cardSignature(m.unit)).join('|');
+
+export function unitGroups(list: ArmyList, f: FactionIndex, combine: boolean): UnitGroup[] {
+  const groups: UnitGroup[] = [];
+  const bySig = new Map<string, UnitGroup>();
+  for (const a of attackerUnits(list, (id) => f.datasheets.get(id))) {
+    const sig = combine ? groupSignature(a) : a.uid;
+    const g = bySig.get(sig);
+    if (g) g.units.push(a);
+    else {
+      const ng = { units: [a], label: '' };
+      bySig.set(sig, ng);
+      groups.push(ng);
+    }
+  }
+  if (!combine) {
+    for (const g of groups) g.label = g.units[0]!.label;
+    return groups;
+  }
+  // "Tempestus Scions (5) ×4"; groups that still share a name are numbered.
+  const base = (g: UnitGroup) => {
+    const name = g.units[0]!.label.replace(/ #\d+$/, '');
+    return g.units.length > 1 ? `${name} ×${g.units.length}` : name;
+  };
+  const totals = new Map<string, number>();
+  for (const g of groups) totals.set(base(g), (totals.get(base(g)) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  for (const g of groups) {
+    const b = base(g);
+    if ((totals.get(b) ?? 0) < 2) g.label = b;
+    else {
+      const i = (seen.get(b) ?? 0) + 1;
+      seen.set(b, i);
+      g.label = `${b} #${i}`;
+    }
+  }
+  return groups;
+}
+
+/** A unit of the defending list (with any attached Leaders) as a target; or identical units. */
+export interface MatchTarget {
+  uid: string;
+  label: string;
+  /** How many identical units this entry stands for. */
+  copies: number;
+  target: Target;
+  /** Points of one unit (the average when repeat copies cost more). */
+  points: number;
+  /** Points of each unit. */
+  pointsEach: number[];
+  models: number;
+  wounds: number;
+}
+
+/** Each unit of the list at its real size and composition, with its attached Leaders. */
+export function listTargets(list: ArmyList, f: FactionIndex, combine = false): MatchTarget[] {
+  return unitGroups(list, f, combine).map((grp) => {
+    const a = grp.units[0]!;
+    const [body, ...leaders] = a.members;
+    const groups = modelGroups(body!.ds, body!.unit.models, body!.unit.compositionIndex);
+    const keywords = lowerKeywords(body!.ds);
+    for (const l of leaders) {
+      groups.push(...modelGroups(l.ds, l.unit.models, l.unit.compositionIndex, false).map((g) => ({ ...g, isCharacter: true })));
+      for (const k of lowerKeywords(l.ds)) keywords.add(k);
+    }
+    const target: Target = { name: grp.label, groups, keywords };
+    const pointsEach = grp.units.map((u) => u.members.reduce((s, m) => s + unitPoints(list, m.unit, f).total, 0));
+    return {
+      uid: a.uid,
+      label: grp.label,
+      copies: grp.units.length,
+      target,
+      points: pointsEach.reduce((s, p) => s + p, 0) / pointsEach.length,
+      pointsEach,
+      models: targetModels(target),
+      wounds: groups.reduce((s, g) => s + g.count * g.wounds, 0),
+    };
+  });
+}
+
+/**
+ * Rough expected wounds lost from one model's attacks with this weapon: used only to
+ * choose a firing mode or melee weapon, not for the results.
+ */
+export function expectedDamage(w: Weapon, target: Target, sit: Situation): number {
+  const cfg = weaponConfig({ ...w, count: 1 }, target, sit);
+  const share = (table: number[], v: number) => table.slice(1).filter((x) => x === v).length / 6;
+  const attacks = Math.max(0, diceMean(w.attacks) + cfg.flatBonus + (cfg.rapid ? diceMean(cfg.rapid) : 0));
+  const crit = cfg.torrent ? 0 : share(cfg.hitTable, 2);
+  const hit = cfg.torrent ? 1 : share(cfg.hitTable, 1);
+  const extra = cfg.sustained ? attacks * crit * diceMean(cfg.sustained) : 0;
+  const rolled = attacks * (hit + (cfg.lethal ? 0 : crit)) + extra;
+  const autoWounds = cfg.lethal ? attacks * crit : 0;
+  const wound = share(cfg.woundTable, 1);
+  const critWound = share(cfg.woundTable, 2);
+  const mortals = cfg.dev ? rolled * critWound : 0;
+  const wounds = rolled * (wound + (cfg.dev ? 0 : critWound)) + autoWounds;
+  const g = target.groups[0];
+  if (!g) return 0;
+  const fail = cfg.saveTables[0]!.slice(1).filter(Boolean).length / 6;
+  const perHit = Math.min(g.wounds, Math.max(1, diceMean(w.damage) + cfg.melta + cfg.damageMod));
+  return (wounds * fail + mortals) * perHit;
+}
+
+const isExtraAttacks = (w: AttackerWeapon) => w.profiles.some((p) => /extra attacks/i.test(p.abilitiesHtml));
+
+/** The best firing mode of a weapon against this target. */
+function bestProfile(w: AttackerWeapon, target: Target, sit: Situation): { weapon: Weapon; score: number } | null {
+  let best: { weapon: Weapon; score: number } | null = null;
+  for (const p of w.profiles) {
+    const weapon = toWeapon(p, 1);
+    if (!weapon) continue;
+    const score = expectedDamage(weapon, target, sit);
+    if (!best || score > best.score) best = { weapon, score };
+  }
+  return best;
+}
+
+/**
+ * The weapons an attacker uses against a target in a phase.
+ * - Shooting: every ranged weapon (pistols only on models with no other gun), in its best mode.
+ * - Fight: each model type fights with its best melee weapon against this target, plus any
+ *   Extra Attacks weapons.
+ */
+export function chooseWeapons(weapons: AttackerWeapon[], phase: Phase, target: Target, sit: Situation): Weapon[] {
+  const kind = phase === 'fight' ? 'Melee' : 'Ranged';
+  const own = weapons.filter((w) => w.kind === kind);
+  const best = new Map(own.map((w) => [w, bestProfile(w, target, sit)] as const));
+  const counts = new Map<AttackerWeapon, number>();
+  if (kind === 'Ranged') {
+    for (const w of own) counts.set(w, defaultCount(w, weapons));
+  } else {
+    // Model types are per unit (the key starts with the list unit's id).
+    const unitOf = (w: AttackerWeapon) => w.key.split(':')[0]!;
+    const types = new Set(own.flatMap((w) => [...w.parts.keys()].map((part) => `${unitOf(w)}\u0000${part}`)));
+    for (const t of types) {
+      const [unit, part] = t.split('\u0000') as [string, string];
+      const carried = own.filter((w) => unitOf(w) === unit && (w.parts.get(part) ?? 0) > 0);
+      const main = carried.filter((w) => !isExtraAttacks(w)).sort((a, b) => (best.get(b)?.score ?? 0) - (best.get(a)?.score ?? 0))[0];
+      for (const w of [...(main ? [main] : []), ...carried.filter(isExtraAttacks)]) counts.set(w, (counts.get(w) ?? 0) + w.parts.get(part)!);
+    }
+  }
+  const out: Weapon[] = [];
+  for (const w of own) {
+    const n = counts.get(w) ?? 0;
+    const b = best.get(w);
+    if (n > 0 && b) out.push({ ...b.weapon, count: n });
+  }
+  return out;
+}
+
+/** One attacker against one target. */
+export interface MatchJob {
+  a: number;
+  t: number;
+  weapons: Weapon[];
+  target: Target;
+  sit: Situation;
+}
+
+export interface MatchAttacker {
+  uid: string;
+  label: string;
+  /** How many identical units this entry stands for. */
+  copies: number;
+  weapons: AttackerWeapon[];
+}
+
+export function listAttackers(list: ArmyList, f: FactionIndex, combine = false): MatchAttacker[] {
+  return unitGroups(list, f, combine).map((g) => ({
+    uid: g.units[0]!.uid,
+    label: g.label,
+    copies: g.units.length,
+    weapons: g.units[0]!.members.flatMap((m) => unitWeapons(m.ds, m.unit)),
+  }));
+}
+
+export function matchJobs(attackers: MatchAttacker[], targets: MatchTarget[], sit: Situation): MatchJob[] {
+  const jobs: MatchJob[] = [];
+  attackers.forEach((att, a) =>
+    targets.forEach((tg, t) => jobs.push({ a, t, weapons: chooseWeapons(att.weapons, sit.phase, tg.target, sit), target: tg.target, sit })),
+  );
+  return jobs;
+}
+
+/** What the page shows for one pairing. */
+export interface MatchCell {
+  a: number;
+  t: number;
+  /** No weapons for this phase. */
+  none: boolean;
+  meanKilled: number;
+  meanWoundsLost: number;
+  /** Chance the target unit is destroyed. */
+  destroyChance: number;
+  median: number;
+  p25: number;
+  p75: number;
+}
+
+export const MATCH_TRIALS = 2000;
+
+export function runJob(job: MatchJob, trials = MATCH_TRIALS): MatchCell {
+  if (!job.weapons.length) return { a: job.a, t: job.t, none: true, meanKilled: 0, meanWoundsLost: 0, destroyChance: 0, median: 0, p25: 0, p75: 0 };
+  const r: SimResult = simulate(job.weapons, job.target, job.sit, { trials });
+  return {
+    a: job.a,
+    t: job.t,
+    none: false,
+    meanKilled: r.meanKilled,
+    meanWoundsLost: r.meanWoundsLost,
+    destroyChance: r.killedDist[targetModels(job.target)] ?? 0,
+    median: percentile(r.woundsLostDist, 0.5),
+    p25: percentile(r.woundsLostDist, 0.25),
+    p75: percentile(r.woundsLostDist, 0.75),
+  };
+}
+
+/** Share of the target's wounds lost, on average. */
+export const woundShare = (c: MatchCell, t: MatchTarget) => (t.wounds ? c.meanWoundsLost / t.wounds : 0);
+/** The target's points, scaled by the share of its wounds lost. */
+export const pointsRemoved = (c: MatchCell, t: MatchTarget) => woundShare(c, t) * t.points;

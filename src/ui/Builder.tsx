@@ -14,6 +14,7 @@ import { addUnit, duplicateUnit, removeUnit, updateUnit } from '../model/edit.ts
 import { ExportMenu } from './ExportMenu.tsx';
 import { PrintView } from './PrintView.tsx';
 import { CombatView } from './CombatView.tsx';
+import { MatchupView } from './MatchupView.tsx';
 import { ArmySetup } from './ArmySetup.tsx';
 import { Roster } from './Roster.tsx';
 import { UnitBrowser, allyPointsLabel } from './UnitBrowser.tsx';
@@ -23,6 +24,8 @@ import { IssuesButton } from './IssuesPanel.tsx';
 
 interface Props {
   list: ArmyList;
+  /** Every saved list (opponents for List vs List). */
+  lists: ArmyList[];
   index: DataIndex;
   onChange: (fn: (l: ArmyList) => ArmyList) => void;
   onClose: () => void;
@@ -33,11 +36,12 @@ const COLUMN_LIMITS = { left: { min: 260, max: 720 }, right: { min: 300, max: 76
 
 type FactionState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ok'; f: FactionIndex };
 
-export function Builder({ list, index, onChange, onClose }: Props) {
+export function Builder({ list, lists, index, onChange, onClose }: Props) {
   const [fs, setFs] = useState<FactionState>({ status: 'loading' });
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
   const [combat, setCombat] = useState(false);
+  const [matchup, setMatchup] = useState(false);
   // The right-hand column starts at the top whenever a different unit is selected.
   const sideRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -81,6 +85,7 @@ export function Builder({ list, index, onChange, onClose }: Props) {
 
   if (printing) return <PrintView list={list} f={f} onClose={() => setPrinting(false)} />;
   if (combat) return <CombatView list={list} f={f} index={index} onClose={() => setCombat(false)} />;
+  if (matchup) return <MatchupView list={list} f={f} lists={lists} index={index} onClose={() => setMatchup(false)} />;
 
   const size = battleSize(list.battleSize);
   const points = listPoints(list, f);
@@ -103,6 +108,7 @@ export function Builder({ list, index, onChange, onClose }: Props) {
         <span className="stat"><b>{dp}</b> DP</span>
         <IssuesButton issues={issues} onSelect={setSelectedUid} />
         <button className="ghost" onClick={() => setCombat(true)} title="Simulate attacks by a unit in this list">Combat</button>
+        <button className="ghost" onClick={() => setMatchup(true)} title="Simulate every unit in this list attacking every unit of another list">List vs List</button>
         <ThemeSwitcher />
         <ExportMenu list={list} f={f} onPrint={() => setPrinting(true)} />
       </header>

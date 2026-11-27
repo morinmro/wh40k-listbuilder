@@ -1,11 +1,11 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { loadPref, savePref } from '../data/storage.ts';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { isObject, useSaved } from './useSaved.ts';
 import type { DataIndex, Datasheet, FactionData } from '../shared/types.ts';
 import type { ArmyList } from '../model/list.ts';
 import type { FactionIndex } from '../model/faction.ts';
 import { loadFaction } from '../data/load.ts';
 import { DEFAULT_SITUATION, percentile, simulate, targetModels, targetToughness, type Reroll, type Situation, type Weapon } from '../combat/engine.ts';
-import { attackerUnits, buildTarget, sizeRange, toWeapon, unitWeapons, type AttackerWeapon } from '../combat/units.ts';
+import { attackerUnits, buildTarget, defaultCount, sizeRange, toWeapon, unitWeapons, type AttackerWeapon } from '../combat/units.ts';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 
 interface Props {
@@ -23,22 +23,11 @@ interface WeaponPick {
   count: number;
 }
 
-const isPistol = (w: AttackerWeapon) => w.profiles.every((p) => /\bpistol\b/i.test(p.abilitiesHtml));
-
-/**
- * Default picks: every weapon on. A model that has a Pistol and other ranged weapons
- * shoots the other weapons, so those models' pistols don't count by default.
- */
+/** Default picks: every weapon on, except pistols on models with another ranged weapon. */
 function defaultPicks(weapons: AttackerWeapon[]): Record<string, WeaponPick> {
   const out: Record<string, WeaponPick> = {};
   for (const w of weapons) {
-    let count = w.count;
-    if (w.kind === 'Ranged' && isPistol(w)) {
-      // Only pistols on model types with no other ranged weapon.
-      const hasOtherGun = (part: string) =>
-        weapons.some((x) => x !== w && x.unitName === w.unitName && x.kind === 'Ranged' && !isPistol(x) && (x.parts.get(part) ?? 0) > 0);
-      count = [...w.parts].reduce((s, [part, n]) => s + (hasOtherGun(part) ? 0 : n), 0);
-    }
+    const count = defaultCount(w, weapons);
     out[w.key] = { on: count > 0, profile: 0, count: count > 0 ? count : w.count };
   }
   return out;
@@ -47,38 +36,10 @@ function defaultPicks(weapons: AttackerWeapon[]): Record<string, WeaponPick> {
 const pct = (p: number) => (p >= 0.995 ? '>99%' : p > 0 && p < 0.005 ? '<1%' : `${Math.round(p * 100)}%`);
 const num = (v: number) => (Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
 
-/**
- * State that survives leaving and reopening the Combat page (and reloads), saved per list.
- * Returns a useState-style pair.
- */
-function useSaved(listId: string) {
-  const key = `combat:${listId}`;
-  const store = useRef<Record<string, unknown> | null>(null);
-  if (store.current === null) {
-    const saved = loadPref<unknown>(key, {});
-    store.current = saved && typeof saved === 'object' && !Array.isArray(saved) ? (saved as Record<string, unknown>) : {};
-  }
-  return function useField<T>(name: string, initial: T, valid: (v: unknown) => boolean = (v) => typeof v === typeof initial) {
-    const [value, setValue] = useState<T>(() => {
-      const v = store.current![name];
-      return v !== undefined && valid(v) ? (v as T) : initial;
-    });
-    const set = (next: T | ((prev: T) => T)) =>
-      setValue((prev) => {
-        const v = typeof next === 'function' ? (next as (p: T) => T)(prev) : next;
-        store.current![name] = v;
-        savePref(key, store.current);
-        return v;
-      });
-    return [value, set] as const;
-  };
-}
-
-const isObject = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v);
 const isNumOrNull = (v: unknown) => v === null || typeof v === 'number';
 
 export function CombatView({ list, f, index, onClose }: Props) {
-  const useField = useSaved(list.id);
+  const useField = useSaved(`combat:${list.id}`);
   const attackers = useMemo(() => attackerUnits(list, (id) => f.datasheets.get(id)), [list, f]);
   const [attackerUid, setAttackerUid] = useField('attacker', attackers[0]?.uid ?? '');
   const attacker = attackers.find((a) => a.uid === attackerUid) ?? attackers[0] ?? null;
