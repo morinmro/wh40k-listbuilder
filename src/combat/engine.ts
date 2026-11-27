@@ -427,6 +427,8 @@ export interface SimResult {
   killedDist: number[];
   meanKilled: number;
   meanWoundsLost: number;
+  /** Chance of each number of wounds lost, 0..the unit's total wounds. */
+  woundsLostDist: number[];
 }
 
 export const DEFAULT_TRIALS = 10000;
@@ -446,6 +448,7 @@ export function simulate(
   const per = weapons.map(emptyStats);
   const killedHist = new Array<number>(startModels + 1).fill(0);
   let woundsLostTotal = 0;
+  const woundsLostHist = new Array<number>(target.groups.reduce((s, g) => s + g.count * g.wounds, 0) + 1).fill(0);
 
   for (let trial = 0; trial < trials; trial++) {
     const unit = new UnitState(target.groups);
@@ -529,7 +532,9 @@ export function simulate(
       }
     }
     killedHist[unit.killed]!++;
-    woundsLostTotal += unit.woundsLost();
+    const lost = unit.woundsLost();
+    woundsLostTotal += lost;
+    woundsLostHist[lost]!++;
   }
 
   const avg = (s: WeaponStats): WeaponStats =>
@@ -540,5 +545,16 @@ export function simulate(
     killedDist: killedHist.map((n) => n / trials),
     meanKilled: killedHist.reduce((s, n, k) => s + k * n, 0) / trials,
     meanWoundsLost: woundsLostTotal / trials,
+    woundsLostDist: woundsLostHist.map((n) => n / trials),
   };
+}
+
+/** The smallest value whose cumulative chance reaches p (0..1) in a distribution indexed by value. */
+export function percentile(dist: number[], p: number): number {
+  let cum = 0;
+  for (let k = 0; k < dist.length; k++) {
+    cum += dist[k]!;
+    if (cum >= p - 1e-9) return k;
+  }
+  return dist.length - 1;
 }

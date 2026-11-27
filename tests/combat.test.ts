@@ -155,3 +155,19 @@ describe('combat engine', () => {
     expect(a).toEqual(b);
   });
 });
+
+describe('wounds-lost percentiles', () => {
+  it('reports the wounds-lost distribution and its percentiles', async () => {
+    const { percentile } = await import('../src/combat/engine.ts');
+    expect(percentile([0.1, 0.2, 0.3, 0.4], 0.25)).toBe(1);
+    expect(percentile([0.1, 0.2, 0.3, 0.4], 0.5)).toBe(2);
+    expect(percentile([0.1, 0.2, 0.3, 0.4], 0.75)).toBe(3);
+    // 6 auto-hitting S8 attacks vs Sv7+ W1: wounds lost ~ Binomial(6, 5/6), median 5
+    const r = run(weapon({ abil: 'torrent', s: 8 }), target({ sv: 7 }), {}, 20000);
+    const total = r.woundsLostDist.reduce((s, x) => s + x, 0);
+    close(total, 1);
+    expect(percentile(r.woundsLostDist, 0.5)).toBe(5);
+    expect(percentile(r.woundsLostDist, 0.25)).toBe(4);
+    expect(percentile(r.woundsLostDist, 0.75)).toBe(6);
+  });
+});
