@@ -5,7 +5,7 @@
 import type { Datasheet, WeaponProfile } from '../shared/types.ts';
 import type { ArmyList, ListUnit } from '../model/list.ts';
 import { modelCounts } from '../model/composition.ts';
-import { itemKey, partKeyMatches, unitLoadout } from '../model/wargear.ts';
+import { itemKey, partKeyMatches, unitLoadout, type Gear } from '../model/wargear.ts';
 import { parseAbilities, parseDice, type ModelGroup, type Target, type Weapon } from './engine.ts';
 
 const plain = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
@@ -48,29 +48,38 @@ export interface AttackerWeapon {
   count: number;
   kind: 'Ranged' | 'Melee' | string;
   profiles: WeaponProfile[];
+  /** How many each model type carries (part name; '' = held by the unit). */
+  parts: Map<string, number>;
 }
 
 /** Weapons a list unit carries, from its configured loadout, with counts. */
 export function unitWeapons(ds: Datasheet, unit: ListUnit): AttackerWeapon[] {
   const lo = unitLoadout(ds, unit);
-  const counts = new Map<string, number>();
-  for (const g of [lo.unitGear, ...lo.parts.map((p) => p.gear)])
+  // item key -> model type ('' = held by the unit) -> how many
+  const counts = new Map<string, Map<string, number>>();
+  const sources: [string, Gear][] = [['', lo.unitGear], ...lo.parts.map((p): [string, Gear] => [p.name, p.gear])];
+  for (const [part, g] of sources)
     for (const [k, v] of g) {
       if (v.n <= 0) continue;
       const pieces = v.name.includes(', ') ? v.name.split(/,\s*/).map(itemKey) : [k];
-      for (const p of pieces) counts.set(p, (counts.get(p) ?? 0) + v.n);
+      for (const p of pieces) {
+        const m = counts.get(p) ?? new Map<string, number>();
+        m.set(part, (m.get(part) ?? 0) + v.n);
+        counts.set(p, m);
+      }
     }
   const byBase = new Map<string, AttackerWeapon>();
   for (const w of ds.weapons) {
     const base = weaponBaseName(w.name);
     const wk = itemKey(base);
-    let n = 0;
-    for (const [k, c] of counts) if (near(wk, k)) n += c;
+    const parts = new Map<string, number>();
+    for (const [k, m] of counts) if (near(wk, k)) for (const [part, c] of m) parts.set(part, (parts.get(part) ?? 0) + c);
+    const n = [...parts.values()].reduce((a, b) => a + b, 0);
     if (!n) continue;
     const key = `${unit.uid}:${wk}:${w.type}`;
     const cur = byBase.get(key);
     if (cur) cur.profiles.push(w);
-    else byBase.set(key, { key, unitName: ds.name, baseName: base, count: n, kind: w.type, profiles: [w] });
+    else byBase.set(key, { key, unitName: ds.name, baseName: base, count: n, kind: w.type, profiles: [w], parts });
   }
   return [...byBase.values()];
 }

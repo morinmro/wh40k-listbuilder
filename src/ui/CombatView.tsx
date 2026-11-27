@@ -24,13 +24,21 @@ interface WeaponPick {
 
 const isPistol = (w: AttackerWeapon) => w.profiles.every((p) => /\bpistol\b/i.test(p.abilitiesHtml));
 
-/** Default picks: the phase's weapons; pistols off when the same unit has other guns. */
-function defaultPicks(weapons: AttackerWeapon[], phase: Situation['phase']): Record<string, WeaponPick> {
-  const kind = phase === 'fight' ? 'Melee' : 'Ranged';
+/**
+ * Default picks: every weapon on. A model that has a Pistol and other ranged weapons
+ * shoots the other weapons, so those models' pistols don't count by default.
+ */
+function defaultPicks(weapons: AttackerWeapon[]): Record<string, WeaponPick> {
   const out: Record<string, WeaponPick> = {};
   for (const w of weapons) {
-    const otherGuns = weapons.some((x) => x.unitName === w.unitName && x.kind === 'Ranged' && !isPistol(x));
-    out[w.key] = { on: w.kind === kind && !(kind === 'Ranged' && isPistol(w) && otherGuns), profile: 0, count: w.count };
+    let count = w.count;
+    if (w.kind === 'Ranged' && isPistol(w)) {
+      // Only pistols on model types with no other ranged weapon.
+      const hasOtherGun = (part: string) =>
+        weapons.some((x) => x !== w && x.unitName === w.unitName && x.kind === 'Ranged' && !isPistol(x) && (x.parts.get(part) ?? 0) > 0);
+      count = [...w.parts].reduce((s, [part, n]) => s + (hasOtherGun(part) ? 0 : n), 0);
+    }
+    out[w.key] = { on: count > 0, profile: 0, count: count > 0 ? count : w.count };
   }
   return out;
 }
@@ -46,8 +54,11 @@ export function CombatView({ list, f, index, onClose }: Props) {
   const patch = (p: Partial<Situation>) => setSit((s) => ({ ...s, ...p }));
 
   const weapons = useMemo(() => (attacker ? attacker.members.flatMap((m) => unitWeapons(m.ds, m.unit)) : []), [attacker]);
+  /** Ranged weapons in the Shooting phase, melee weapons in the Fight phase. */
+  const phaseKind = sit.phase === 'fight' ? 'Melee' : 'Ranged';
+  const phaseWeapons = useMemo(() => weapons.filter((w) => w.kind === phaseKind), [weapons, phaseKind]);
   const [picks, setPicks] = useState<Record<string, WeaponPick>>({});
-  useEffect(() => setPicks(defaultPicks(weapons, sit.phase)), [weapons, sit.phase]);
+  useEffect(() => setPicks(defaultPicks(weapons)), [weapons]);
   const pick = (w: AttackerWeapon): WeaponPick => picks[w.key] ?? { on: false, profile: 0, count: w.count };
   const setPick = (w: AttackerWeapon, p: Partial<WeaponPick>) => setPicks((all) => ({ ...all, [w.key]: { ...pick(w), ...p } }));
 
@@ -87,7 +98,7 @@ export function CombatView({ list, f, index, onClose }: Props) {
   const chosen = useMemo(() => {
     const out: { w: Weapon; label: string; note?: string }[] = [];
     const skipped: string[] = [];
-    for (const aw of weapons) {
+    for (const aw of phaseWeapons) {
       const p = pick(aw);
       if (!p.on || p.count <= 0) continue;
       const prof = aw.profiles[Math.min(p.profile, aw.profiles.length - 1)]!;
@@ -103,7 +114,7 @@ export function CombatView({ list, f, index, onClose }: Props) {
       out.push({ w, label: `${p.count}× ${prof.name}` });
     }
     return { out, skipped };
-  }, [weapons, picks, sit.distance]);
+  }, [phaseWeapons, picks, sit.distance]);
 
   const input = useDeferredValue({ chosen, target, sit });
   const result = useMemo(() => {
@@ -145,8 +156,9 @@ export function CombatView({ list, f, index, onClose }: Props) {
                   </button>
                 ))}
               </div>
+              {!phaseWeapons.length && <p className="muted">This unit has no {phaseKind === 'Melee' ? 'melee' : 'ranged'} weapons.</p>}
               <ul className="combat-weapons">
-                {weapons.map((aw) => {
+                {phaseWeapons.map((aw) => {
                   const p = pick(aw);
                   return (
                     <li key={aw.key} className={p.on ? '' : 'off'}>
@@ -154,7 +166,7 @@ export function CombatView({ list, f, index, onClose }: Props) {
                         <input type="checkbox" checked={p.on} onChange={(e) => setPick(aw, { on: e.target.checked })} />
                         <span>
                           {aw.baseName}
-                          <span className="muted small"> · {aw.kind === 'Melee' ? 'melee' : 'ranged'}{attacker && attacker.members.length > 1 ? ` · ${aw.unitName}` : ''}</span>
+                          {attacker && attacker.members.length > 1 && <span className="muted small"> · {aw.unitName}</span>}
                         </span>
                       </label>
                       <input
@@ -176,7 +188,8 @@ export function CombatView({ list, f, index, onClose }: Props) {
                 })}
               </ul>
               <p className="muted small">
-                Counts come from the unit's wargear. Each model normally fights with one melee weapon, so untick extras.
+                Counts come from the unit's wargear.{' '}
+                {phaseKind === 'Melee' ? 'Each model normally fights with one melee weapon, so untick extras.' : 'Pistols only count for models with no other ranged weapon.'}
               </p>
             </>
           )}
