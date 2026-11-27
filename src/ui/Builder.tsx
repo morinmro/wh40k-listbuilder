@@ -13,6 +13,7 @@ import { validateList } from '../model/validate.ts';
 import { addUnit, duplicateUnit, removeUnit, updateUnit } from '../model/edit.ts';
 import { ExportMenu } from './ExportMenu.tsx';
 import { PrintView } from './PrintView.tsx';
+import { CombatView } from './CombatView.tsx';
 import { ArmySetup } from './ArmySetup.tsx';
 import { Roster } from './Roster.tsx';
 import { UnitBrowser, allyPointsLabel } from './UnitBrowser.tsx';
@@ -36,6 +37,7 @@ export function Builder({ list, index, onChange, onClose }: Props) {
   const [fs, setFs] = useState<FactionState>({ status: 'loading' });
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
+  const [combat, setCombat] = useState(false);
   // The right-hand column starts at the top whenever a different unit is selected.
   const sideRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -78,6 +80,7 @@ export function Builder({ list, index, onChange, onClose }: Props) {
   }
 
   if (printing) return <PrintView list={list} f={f} onClose={() => setPrinting(false)} />;
+  if (combat) return <CombatView list={list} f={f} index={index} onClose={() => setCombat(false)} />;
 
   const size = battleSize(list.battleSize);
   const points = listPoints(list, f);
@@ -99,6 +102,7 @@ export function Builder({ list, index, onChange, onClose }: Props) {
         <span className={`stat ${points > size.points ? 'bad' : ''}`}><b>{points}</b> / {size.points} pts</span>
         <span className="stat"><b>{dp}</b> DP</span>
         <IssuesButton issues={issues} onSelect={setSelectedUid} />
+        <button className="ghost" onClick={() => setCombat(true)} title="Simulate attacks by a unit in this list">Combat</button>
         <ThemeSwitcher />
         <ExportMenu list={list} f={f} onPrint={() => setPrinting(true)} />
       </header>

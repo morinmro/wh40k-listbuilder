@@ -608,3 +608,61 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
 :root[data-text='small'] { --text-scale: 0.87; }
 :root[data-text='large'] { --text-scale: 1.13; }
 :root[data-text='xlarge'] { --text-scale: 1.27; }
+
+/* ---- Combat calculator ---- */
+.combat-page { min-height: 100vh; background: var(--bg); }
+.combat-title { font-size: 1.15rem; margin: 0; }
+.combat-grid {
+  display: grid; gap: 14px; padding: 14px 16px; max-width: 1400px; margin: 0 auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr);
+  grid-template-areas: 'attacker target results' 'situation situation results';
+  align-items: start;
+}
+.combat-grid > .card { margin: 0; }
+.combat-attacker { grid-area: attacker; }
+.combat-target { grid-area: target; }
+.combat-situation { grid-area: situation; }
+.combat-results { grid-area: results; position: sticky; top: 14px; transition: opacity 0.15s; }
+.combat-results.stale { opacity: 0.6; }
+@media (max-width: 1100px) {
+  .combat-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'attacker target' 'results results' 'situation situation'; }
+  .combat-results { position: static; }
+}
+@media (max-width: 680px) {
+  .combat-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'attacker' 'target' 'results' 'situation'; padding: 10px; }
+}
+.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius); overflow: hidden; margin-bottom: 10px; }
+.seg button { border: none; border-radius: 0; background: transparent; padding: 5px 14px; color: var(--fg); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line-strong); }
+.seg button.on { background: var(--accent); color: var(--accent-fg); }
+.combat-weapons { list-style: none; margin: 0 0 8px; padding: 0; }
+.combat-weapons li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.combat-weapons li.off > .toggle { color: var(--muted); }
+.combat-weapons .toggle { flex: 1 1 180px; }
+.combat-weapons .count { width: 4.2em; }
+.combat-weapons .profile { flex: 0 1 auto; max-width: 100%; }
+.combat-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.combat-row .field { flex: 0 1 auto; }
+.combat-row .field.grow { flex: 1 1 160px; }
+.combat-row .field input { width: 5.5em; }
+.combat-profiles, .combat-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.combat-profiles th, .combat-profiles td, .combat-table th, .combat-table td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: right; }
+.combat-profiles th:first-child, .combat-profiles td:first-child, .combat-table th:first-child, .combat-table td:first-child { text-align: left; }
+.combat-profiles th, .combat-table th { font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; }
+.combat-table-wrap { overflow-x: auto; }
+.combat-checks { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-bottom: 12px; }
+.combat-mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0 12px; }
+.combat-mods .field input { width: 100%; }
+.stepper { display: inline-flex; align-items: center; gap: 4px; }
+.stepper button { width: 28px; height: 28px; padding: 0; }
+.stepper output { min-width: 2.2em; text-align: center; color: var(--fg); font-variant-numeric: tabular-nums; }
+.combat-headline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.combat-headline > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.combat-headline b { font-size: 1.6rem; font-variant-numeric: tabular-nums; color: var(--accent); line-height: 1.1; }
+@media (max-width: 480px) { .combat-headline { grid-template-columns: minmax(0, 1fr); } }
+.combat-chart { display: flex; align-items: stretch; gap: 3px; height: 170px; padding: 0 2px; border-bottom: 1px solid var(--line-strong); }
+.combat-chart .bar-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; padding-bottom: 18px; }
+.combat-chart .bar { width: 100%; max-width: 44px; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 1px; }
+.combat-chart .bar-val { font-size: 0.7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.combat-chart .bar-label { position: absolute; bottom: 0; font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.center { text-align: center; }

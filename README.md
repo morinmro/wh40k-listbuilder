@@ -75,6 +75,23 @@ A line that can appear with any theme.
 
 Theme ids are listed in `src/theme.ts`. Reload the app after editing the file.
 
+## Combat calculator
+
+**Combat** in the builder header opens a page that simulates one unit from your list
+attacking any unit from any faction (10,000 simulated attacks per change):
+
+- **Attacker**: the unit with its configured wargear and any attached Leaders. Pick the
+  phase, which weapons fire or fight, how many of each, and the profile for weapons with
+  firing modes.
+- **Target**: faction, unit, size, an optional Leader, and invulnerable save / Feel No Pain
+  overrides.
+- **Situation**: half range or distance, stationary, cover, indirect fire, charged, re-rolls,
+  critical hits, granted Lethal/Sustained Hits and Devastating Wounds, and modifiers.
+
+Weapon abilities (Rapid Fire, Blast, Melta, Heavy, Torrent, Lance, Twin-linked, Anti-X,
+Sustained/Lethal Hits, Devastating Wounds and so on) are applied automatically. Unit
+abilities, detachment rules, stratagems and auras aren't yet: set them with the modifiers.
+
 ## Scripts
 
 | Script | What it does |
@@ -105,6 +122,8 @@ tests/            Unit tests
 - [x] Wargear options with legality checks and per-item wargear costs
 - [x] Allies: Assigned Agents, Freeblades, Dreadblades and Daemonic Pact, with their limits
 - [x] Chapter-only detachments (detected from their rules text)
+- [x] Combat calculator: a list unit against any unit, with weapon abilities and manual modifiers
+- [ ] Combat calculator: read unit abilities, enhancements and detachment rules automatically; attacker from any faction; launch it from a unit in the roster
 - [ ] Verify the Space Marine chapter rules: choosing a chapter hides and flags other chapters' units; without a chapter, mixing chapters is flagged; a chapter detachment needs its chapter. Saga of the Beastslayer, Blade of Ultramar, Medusa's Wrath and Shadowmark Talon name no chapter in their rules, so they are open to any chapter
 - Later: data-change warnings for saved lists, more export formats, saved list versions, list comparison, collection tracking
 
