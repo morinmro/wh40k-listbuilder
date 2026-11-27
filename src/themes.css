@@ -167,7 +167,7 @@
   --radius: 3px;
   --ornament: '> ';
   font-family: 'Cascadia Mono', Consolas, 'Lucida Console', 'Courier New', monospace;
-  font-size: 14px;
+  font-size: calc(14px * var(--text-scale, 1));
 }
 /* Faint CRT scanlines */
 :root[data-fx='on'][data-theme='machine-spirit'] body {

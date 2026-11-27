@@ -1,4 +1,4 @@
-import { THEMES, setEffects, setMottos, setThemePref, useThemeSettings } from '../theme.ts';
+import { TEXT_SIZES, THEMES, setEffects, setMottos, setTextSize, setThemePref, useThemeSettings, type TextSize } from '../theme.ts';
 import { usePopover } from './usePopover.ts';
 
 const GROUPS = [...new Set(THEMES.map((t) => t.group))];
@@ -27,6 +27,12 @@ export function ThemeSwitcher() {
                   ))}
                 </optgroup>
               ))}
+            </select>
+          </label>
+          <label className="field">
+            Text size
+            <select value={s.textSize} onChange={(e) => setTextSize(e.target.value as TextSize)}>
+              {TEXT_SIZES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
             </select>
           </label>
           <label className="toggle">

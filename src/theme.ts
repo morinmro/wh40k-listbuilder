@@ -46,12 +46,24 @@ export interface ThemeSettings {
   effects: boolean;
   /** In-universe lines in the header, empty list and Checks window. */
   mottos: boolean;
+  /** Interface text size. */
+  textSize: TextSize;
 }
+
+export type TextSize = 'small' | 'default' | 'large' | 'xlarge';
+export const TEXT_SIZES: { id: TextSize; label: string }[] = [
+  { id: 'small', label: 'Small' },
+  { id: 'default', label: 'Default' },
+  { id: 'large', label: 'Large' },
+  { id: 'xlarge', label: 'Extra large' },
+];
+const isTextSize = (v: string | null): v is TextSize => TEXT_SIZES.some((t) => t.id === v);
 
 const KEYS = {
   theme: 'wh40k-listbuilder:pref:theme',
   fx: 'wh40k-listbuilder:pref:fx',
   mottos: 'wh40k-listbuilder:pref:mottos',
+  text: 'wh40k-listbuilder:pref:text',
 };
 const media = () => (typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null);
 const known = (id: string | null): id is string => !!id && THEMES.some((t) => t.id === id);
@@ -79,7 +91,7 @@ function resolve(pref: ThemePref): string {
 function load(): ThemeSettings {
   const saved = read(KEYS.theme);
   const pref = known(saved) ? saved : 'system';
-  return { pref, resolved: resolve(pref), effects: read(KEYS.fx) !== 'off', mottos: read(KEYS.mottos) !== 'off' };
+  return { pref, resolved: resolve(pref), effects: read(KEYS.fx) !== 'off', mottos: read(KEYS.mottos) !== 'off', textSize: isTextSize(read(KEYS.text)) ? (read(KEYS.text) as TextSize) : 'default' };
 }
 
 // ---- A tiny store so components re-render when the theme changes ----
@@ -90,6 +102,7 @@ function apply(): void {
   const el = document.documentElement;
   el.dataset.theme = current.resolved;
   el.dataset.fx = current.effects ? 'on' : 'off';
+  el.dataset.text = current.textSize;
 }
 
 function set(patch: Partial<ThemeSettings>): void {
@@ -115,6 +128,10 @@ export function setThemePref(pref: ThemePref): void {
 export function setEffects(on: boolean): void {
   write(KEYS.fx, on ? null : 'off');
   set({ effects: on });
+}
+export function setTextSize(size: TextSize): void {
+  write(KEYS.text, size === 'default' ? null : size);
+  set({ textSize: size });
 }
 export function setMottos(on: boolean): void {
   write(KEYS.mottos, on ? null : 'off');
