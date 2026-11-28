@@ -3,8 +3,8 @@ import type { Datasheet, FactionData, ModelProfile, WeaponProfile } from '../src
 import { FactionIndex } from '../src/model/faction.ts';
 import { newList, type ArmyList, type ListUnit } from '../src/model/list.ts';
 import { situation, type Target } from '../src/combat/engine.ts';
-import { chooseWeapons, expectedDamage, listAttackers, listTargets, matchJobs, runJob } from '../src/combat/matchup.ts';
-import { toWeapon, type AttackerWeapon } from '../src/combat/units.ts';
+import { armySummary, chooseWeapons, expectedDamage, listAttackers, listTargets, matchJobs, runJob, type MatchCell, type MatchTarget } from '../src/combat/matchup.ts';
+import { listUnitTarget, parseWargearDefence, toWeapon, type AttackerWeapon } from '../src/combat/units.ts';
 
 // Synthetic fixtures only: no Games Workshop data.
 
@@ -115,5 +115,67 @@ describe('targets from a list', () => {
     expect(combined[1]!.pointsEach).toEqual([50, 50, 50]);
     expect(combined[1]!.models).toBe(5);
     expect(listAttackers(l, f, true).map((a) => a.copies)).toEqual([1, 3, 1]);
+  });
+});
+
+// ---- Wargear that protects, and the army summary
+
+describe('wargear saves on targets', () => {
+  it('reads the unconditional wordings only', () => {
+    expect(parseWargearDefence('The bearer has a <b>4+</b> invulnerable save.')).toEqual([{ scope: 'bearer', invuln: 4 }]);
+    expect(parseWargearDefence('The bearer has a Wounds characteristic of 4. The bearer has a Save characteristic of 2+.')).toEqual([
+      { scope: 'bearer', wounds: 4 },
+      { scope: 'bearer', save: 2 },
+    ]);
+    expect(parseWargearDefence('Models in the bearer’s unit have the Feel No Pain 6+ ability.')).toEqual([{ scope: 'unit', fnp: 6 }]);
+    expect(parseWargearDefence('While this model is leading a unit, models in that unit have a 5+ invulnerable save.')).toEqual([{ scope: 'led', invuln: 5 }]);
+    expect(parseWargearDefence('The bearer has the Feel No Pain 5+ ability against mortal wounds.')).toEqual([]);
+    expect(parseWargearDefence('While a friendly unit is within 6" of the bearer, models in that unit have a 4+ invulnerable save.')).toEqual([]);
+  });
+
+  it('protects only the models that carry the item, and the unit a Leader leads', () => {
+    const shieldSquad = sheet('shields', 'Shield Squad', {
+      models: [model('Captain', '4', '2', '3+'), model('Trooper', '4', '1', '3+')],
+      compositions: [[{ line: 1, min: 1, max: 1, name: 'Captain' }, { line: 2, min: 4, max: 9, name: 'Trooper' }]],
+      loadoutHtml: 'The Captain is equipped with: sword. 1 Trooper is equipped with: rifle; storm shield. Every other model is equipped with: rifle.',
+      abilities: [{ line: 1, abilityId: '', name: 'Storm shield', descriptionHtml: 'The bearer has a 4+ invulnerable save.', type: 'Wargear', parameter: '', model: '' }],
+    });
+    const halo = sheet('halo', 'Halo Lord', {
+      isCharacter: true, models: [model('Halo Lord', '4', '5', '2+')], compositions: [[{ line: 1, min: 1, max: 1, name: 'Halo Lord' }]],
+      loadoutHtml: 'This model is equipped with: iron halo.',
+      abilities: [{ line: 1, abilityId: '', name: 'Iron halo', descriptionHtml: 'While this model is leading a unit, models in that unit have a 5+ invulnerable save.', type: 'Wargear', parameter: '', model: '' }],
+    });
+    const squadUnit = unit('q1', shieldSquad, 5);
+    const alone = listUnitTarget('Shield Squad', [{ ds: shieldSquad, unit: squadUnit }]);
+    expect(alone.groups.map((g) => [g.name, g.count, g.invuln])).toEqual([['Trooper', 3, null], ['Captain', 1, null], ['Trooper', 1, 4]]);
+    const led = listUnitTarget('Led', [{ ds: shieldSquad, unit: squadUnit }, { ds: halo, unit: unit('h1', halo, 1, { attachedToUid: 'q1' }) }]);
+    expect(led.groups.map((g) => [g.name, g.invuln])).toEqual([['Trooper', 5], ['Captain', 5], ['Trooper', 4], ['Halo Lord', 5]]);
+    // The halo does nothing for the Lord on its own.
+    expect(listUnitTarget('Lord', [{ ds: halo, unit: unit('h2', halo, 1) }]).groups[0]!.invuln).toBeNull();
+  });
+});
+
+describe('army summary', () => {
+  const mt = (uid: string, pointsEach: number[]): MatchTarget => ({
+    uid, label: uid, copies: pointsEach.length, target: tgt(4, 4), points: pointsEach[0]!, pointsEach, models: 10, wounds: 10,
+  });
+  const c = (a: number, t: number, wounds: number): MatchCell => ({ a, t, none: false, meanKilled: 0, meanWoundsLost: wounds, destroyChance: 0, median: 0, p25: 0, p75: 0 });
+
+  it('spreads attacks so a target isn’t removed more than once', () => {
+    const atts = [{ uid: 'x', label: 'X', copies: 2, weapons: [] }];
+    const ts = [mt('A', [100]), mt('B', [100])];
+    // Each attacker removes 70% of A or 50% of B.
+    const s = armySummary(atts, ts, (a, t) => c(a, t, t === 0 ? 7 : 5));
+    expect(s.assignments.map((x) => [x.t, Math.round(x.points)])).toEqual([[0, 70], [1, 50]]);
+    expect(Math.round(s.points)).toBe(120);
+    expect(s.totalPoints).toBe(200);
+    expect(s.idle).toBe(0);
+  });
+
+  it('counts each copy of a combined target, and units with nothing to attack', () => {
+    const atts = [{ uid: 'x', label: 'X', copies: 2, weapons: [] }, { uid: 'y', label: 'Y', copies: 1, weapons: [] }];
+    const s = armySummary(atts, [mt('A', [75, 85])], (a, t) => (a === 1 ? { ...c(a, t, 0), none: true } : c(a, t, 10)));
+    expect(s.assignments.map((x) => [x.targetCopy, x.points])).toEqual([[1, 85], [0, 75]]);
+    expect(s.idle).toBe(1);
   });
 });

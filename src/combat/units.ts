@@ -212,3 +212,120 @@ export function defaultCount(w: AttackerWeapon, all: AttackerWeapon[]): number {
     all.some((x) => x !== w && x.unitName === w.unitName && x.kind === 'Ranged' && !isPistol(x) && (x.parts.get(part) ?? 0) > 0);
   return [...w.parts].reduce((s, [part, n]) => s + (hasOtherGun(part) ? 0 : n), 0);
 }
+
+// ------------------------------------------------------------------ wargear that protects
+
+/** A defensive effect from a wargear ability: on its bearer, the bearer's whole unit, or the unit it leads. */
+export interface WargearDefence {
+  scope: 'bearer' | 'unit' | 'led';
+  invuln?: number;
+  save?: number;
+  wounds?: number;
+  fnp?: number;
+}
+
+/**
+ * Unconditional save, Wounds and Feel No Pain effects in a wargear ability's text.
+ * Conditional ones ("within 6\"", "against mortal wounds", "the first time...") are skipped.
+ */
+export function parseWargearDefence(html: string): WargearDefence[] {
+  const text = plain(html).replace(/[’‘]/g, "'");
+  const out: WargearDefence[] = [];
+  for (const s of text.split(/(?<=\.)\s+/)) {
+    let m: RegExpExecArray | null;
+    if ((m = /^The bearer has an? (\d)\+ invulnerable save\b/i.exec(s))) out.push({ scope: 'bearer', invuln: +m[1]! });
+    else if ((m = /^The bearer has a Wounds characteristic of (\d+)\s*.$/i.exec(s))) out.push({ scope: 'bearer', wounds: +m[1]! });
+    else if ((m = /^The bearer has (?:a Move characteristic of \S+ and )?a Save characteristic of (\d)\+/i.exec(s))) out.push({ scope: 'bearer', save: +m[1]! });
+    else if ((m = /^The bearer has an? (\d)\+ Save characteristic\b/i.exec(s))) out.push({ scope: 'bearer', save: +m[1]! });
+    else if ((m = /^The bearer has the Feel No Pain (\d)\+ ability\s*.$/i.exec(s))) out.push({ scope: 'bearer', fnp: +m[1]! });
+    else if ((m = /^Models in the bearer's unit have an? (\d)\+ invulnerable save\s*.$/i.exec(s))) out.push({ scope: 'unit', invuln: +m[1]! });
+    else if ((m = /^Models in the bearer's unit have the Feel No Pain (\d)\+ ability\s*.$/i.exec(s))) out.push({ scope: 'unit', fnp: +m[1]! });
+    else if ((m = /^While (?:the bearer|this model) is leading a unit, models in that unit have (?:a|the) (\d)\+ invulnerable save\s*.$/i.exec(s)))
+      out.push({ scope: 'led', invuln: +m[1]! });
+  }
+  return out;
+}
+
+const better = (a: number | null, b: number | undefined) => (b == null ? a : a == null ? b : Math.min(a, b));
+
+function applyDefence(g: ModelGroup, d: WargearDefence): ModelGroup {
+  return {
+    ...g,
+    invuln: better(g.invuln, d.invuln),
+    fnp: better(g.fnp, d.fnp),
+    save: d.save ?? g.save,
+    wounds: d.wounds ?? g.wounds,
+  };
+}
+
+/** A list unit's model groups with its wargear's protective effects. */
+interface ProtectedMember {
+  groups: ModelGroup[];
+  /** Effects on the whole target unit (or, for 'led', the unit this Leader leads). */
+  shared: WargearDefence[];
+}
+
+function protectedMember(ds: Datasheet, unit: ListUnit, bodyguard: boolean): ProtectedMember {
+  let groups = modelGroups(ds, unit.models, unit.compositionIndex, bodyguard);
+  const shared: WargearDefence[] = [];
+  const abilities = ds.abilities
+    .filter((a) => /^wargear/i.test(a.type))
+    .map((a) => ({ a, effects: parseWargearDefence(a.descriptionHtml) }))
+    .filter((x) => x.effects.length);
+  if (!abilities.length) return { groups, shared };
+  const lo = unitLoadout(ds, unit);
+  const profileOf = (part: string) => Math.max(0, ds.models.findIndex((p) => partKeyMatches(p.name, part)));
+  for (const { a, effects } of abilities) {
+    const key = itemKey(a.name);
+    // Bearers per model profile.
+    const bearers = new Map<string, number>();
+    for (const p of lo.parts)
+      for (const [k, v] of p.gear)
+        if (v.n > 0 && near(key, k)) {
+          const name = ds.models[profileOf(p.name)]?.name ?? '';
+          bearers.set(name, (bearers.get(name) ?? 0) + v.n);
+        }
+    // Gear held by the unit as a whole counts for a one-model unit.
+    if (unit.models === 1 && [...lo.unitGear].some(([k, v]) => v.n > 0 && near(key, k)) && groups[0]) bearers.set(groups[0].name, 1);
+    if (!bearers.size) continue;
+    for (const d of effects) {
+      if (d.scope !== 'bearer') {
+        shared.push(d);
+        continue;
+      }
+      // Split each group into models without and with the item; the bearers go last,
+      // as a player would allocate attacks to other models first.
+      const next: ModelGroup[] = [];
+      const late: ModelGroup[] = [];
+      for (const g of groups) {
+        const n = Math.min(g.count, bearers.get(g.name) ?? 0);
+        if (!n) next.push(g);
+        else {
+          if (g.count > n) next.push({ ...g, count: g.count - n });
+          (g.isCharacter ? next : late).push(applyDefence({ ...g, count: n }, d));
+        }
+      }
+      const firstChar = next.findIndex((g) => g.isCharacter);
+      groups = firstChar < 0 ? [...next, ...late] : [...next.slice(0, firstChar), ...late, ...next.slice(firstChar)];
+    }
+  }
+  return { groups, shared };
+}
+
+/**
+ * A list unit (plus attached Leaders) as a target, with real sizes and the protective
+ * effects of the wargear its models carry.
+ */
+export function listUnitTarget(name: string, members: { ds: Datasheet; unit: ListUnit }[]): Target {
+  const keywords = new Set<string>();
+  const groups: ModelGroup[] = [];
+  const shared: WargearDefence[] = [];
+  members.forEach((m, i) => {
+    const pm = protectedMember(m.ds, m.unit, i === 0);
+    groups.push(...(i === 0 ? pm.groups : pm.groups.map((g) => ({ ...g, isCharacter: true }))));
+    shared.push(...pm.shared.filter((d) => d.scope === 'unit' || (d.scope === 'led' && i > 0)));
+    for (const k of lowerKeywords(m.ds)) keywords.add(k);
+  });
+  // Unit-wide effects are invulnerable saves and Feel No Pain only.
+  return { name, keywords, groups: groups.map((g) => shared.reduce(applyDefence, g)) };
+}

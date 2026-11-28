@@ -6,7 +6,7 @@ import { loadFactionIndex } from '../data/load.ts';
 import { listPoints } from '../model/points.ts';
 import { DEFAULT_SITUATION, type Situation } from '../combat/engine.ts';
 import {
-  MATCH_TRIALS, chooseWeapons, listAttackers, listTargets, matchJobs, pointsRemoved, woundShare,
+  MATCH_TRIALS, armySummary, chooseWeapons, listAttackers, listTargets, matchJobs, pointsRemoved, woundShare,
   type MatchCell, type MatchTarget, type Phase,
 } from '../combat/matchup.ts';
 import { useSaved } from './useSaved.ts';
@@ -44,6 +44,8 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   const [cover, setCover] = useField('cover', false);
   const [charged, setCharged] = useField('charged', false);
   const [combine, setCombine] = useField('combine', true);
+  /** False: this list attacks the opponent. True: the opponent attacks this list. */
+  const [swapped, setSwapped] = useField('swapped', false);
   const [metric, setMetric] = useField<Metric>('metric', 'wounds', (v) => v === 'wounds' || v === 'destroy');
   const sit: Situation = useMemo(
     () => ({ ...DEFAULT_SITUATION, phase, halfRange, stationary, cover, charged }),
@@ -61,8 +63,20 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
     };
   }, [opponent?.factionId]);
 
-  const attackers = useMemo(() => listAttackers(list, f, combine), [list, f, combine]);
-  const targets = useMemo(() => (opponent && oppF ? listTargets(opponent, oppF, combine) : []), [opponent, oppF, combine]);
+  const attackers = useMemo(
+    () => (swapped ? (opponent && oppF ? listAttackers(opponent, oppF, combine) : []) : listAttackers(list, f, combine)),
+    [swapped, list, f, opponent, oppF, combine],
+  );
+  const targets = useMemo(
+    () => (swapped ? listTargets(list, f, combine) : opponent && oppF ? listTargets(opponent, oppF, combine) : []),
+    [swapped, list, f, opponent, oppF, combine],
+  );
+  const sides = [
+    { name: list.name, points: listPoints(list, f) },
+    { name: opponent?.name ?? '—', points: opponent && oppF ? listPoints(opponent, oppF) : null },
+  ];
+  const [attSide, defSide] = swapped ? [sides[1]!, sides[0]!] : [sides[0]!, sides[1]!];
+  const sideText = (x: { name: string; points: number | null }) => (x.points == null ? '' : ` (${x.points} pts)`);
   const jobs = useMemo(() => matchJobs(attackers, targets, sit), [attackers, targets, sit]);
 
   // Run every pairing in a background worker; results fill in as they arrive.
@@ -95,8 +109,11 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   const cell = (a: number, t: number) => cells[a * targets.length + t];
   const value = (c: MatchCell, tg: MatchTarget) => (metric === 'destroy' ? c.destroyChance : woundShare(c, tg));
   const doneCount = cells.filter(Boolean).length;
+  const complete = !running && jobs.length > 0 && doneCount === jobs.length;
+  const summary = complete ? armySummary(attackers, targets, cell) : null;
+  const copyLabel = (tg: MatchTarget, copy: number) => (tg.copies > 1 ? `${tg.label.replace(/ ×d+$/, '')} (unit ${copy + 1} of ${tg.copies})` : tg.label);
   const [selected, setSelected] = useState<{ a: number; t: number } | null>(null);
-  useEffect(() => setSelected(null), [opponent?.id, phase, combine]);
+  useEffect(() => setSelected(null), [opponent?.id, phase, combine, swapped]);
 
   const bestTargets = attackers.map((att, a) => ({
     att,
@@ -144,6 +161,13 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
                 ))}
               </select>
             </label>
+            <div className="seg" role="radiogroup" aria-label="Attacking">
+              {([[false, 'This list attacks'], [true, 'Opponent attacks']] as const).map(([v, text]) => (
+                <button key={text} role="radio" aria-checked={swapped === v} className={swapped === v ? 'on' : ''} onClick={() => setSwapped(v)}>
+                  {text}
+                </button>
+              ))}
+            </div>
             <div className="seg" role="radiogroup" aria-label="Phase">
               {(['shooting', 'fight'] as const).map((ph) => (
                 <button key={ph} role="radio" aria-checked={phase === ph} className={phase === ph ? 'on' : ''} onClick={() => setPhase(ph)}>
@@ -165,11 +189,11 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
             </div>
           </div>
           <p className="muted small">
-            Every unit of <b>{list.name}</b> ({listPoints(list, f)} pts) attacks every unit of{' '}
-            <b>{opponent?.name ?? '—'}</b>{opponent && oppF ? ` (${listPoints(opponent, oppF)} pts)` : ''}, {MATCH_TRIALS.toLocaleString()} simulated
+            Every unit of <b>{attSide.name}</b>{sideText(attSide)} attacks every unit of <b>{defSide.name}</b>{sideText(defSide)}, {MATCH_TRIALS.toLocaleString()} simulated
             attacks each. Shooting uses every ranged weapon (pistols only on models with no other gun) in its best mode for each
             target; in the Fight phase each model uses its best melee weapon for the target. Everything is assumed in range and
-            visible. Unit abilities, detachment rules, stratagems and wargear saves aren't included.
+            visible. Targets get the invulnerable saves, Save, Wounds and Feel No Pain their wargear gives (e.g. storm shields);
+            unit abilities, detachment rules, stratagems and conditional wargear effects aren't included.
           </p>
         </section>
 
@@ -201,7 +225,7 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
                 <table className="matchup-table">
                   <thead>
                     <tr>
-                      <th className="corner"><span className="muted small">Attacker ↓ · Target →</span></th>
+                      <th className="corner"><span className="muted small">Attacker ↓ <b>{attSide.name}</b><br />Target → <b>{defSide.name}</b></span></th>
                       {targets.map((tg) => (
                         <th key={tg.uid} className="col-head" title={`${tg.label} · ${ptsText(tg)}${tg.copies > 1 ? ' each' : ''} · ${tg.wounds} wounds${tg.copies > 1 ? ' each' : ''}`}>
                           <span>{tg.label}</span>
@@ -267,7 +291,46 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
 
         {targets.length > 0 && attackers.length > 0 && (
           <>
-            <section className="card matchup-list">
+            <section className="card matchup-summary">
+              <h2>Army summary <span className="muted small">one {phase === 'shooting' ? 'Shooting' : 'Fight'} phase, every unit attacking</span></h2>
+              {!summary ? (
+                <p className="muted">{running ? 'Waiting for the simulations…' : 'Nothing to show.'}</p>
+              ) : (
+                <>
+                  <div className="combat-headline">
+                    <div>
+                      <b>{Math.round(summary.points)}</b>
+                      <span className="muted small">of {summary.totalPoints} pts of {defSide.name} removed (expected)</span>
+                    </div>
+                    <div>
+                      <b>{pct(summary.totalPoints ? summary.points / summary.totalPoints : 0)}</b>
+                      <span className="muted small">of the army{summary.idle ? ` · ${summary.idle} unit${summary.idle === 1 ? '' : 's'} with nothing to attack` : ''}</span>
+                    </div>
+                  </div>
+                  <div className="combat-table-wrap">
+                    <table className="combat-table">
+                      <thead><tr><th>Attacker</th><th>Target</th><th>Wounds</th><th>Points</th></tr></thead>
+                      <tbody>
+                        {summary.assignments.map((x, i) => (
+                          <tr key={i}>
+                            <td>{attackers[x.a]!.label.replace(/ ×d+$/, '')}</td>
+                            <td>{copyLabel(targets[x.t]!, x.targetCopy)}</td>
+                            <td>{pct(x.share)}</td>
+                            <td>{Math.round(x.points)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="muted small">
+                    Each unit attacks one target with all its weapons. Units pick in turn, each taking the attack that removes the most
+                    points not already removed by earlier picks. Points count by share of wounds lost, so a unit at half wounds counts
+                    half. This adds averages, so it's a rough guide rather than a simulation of the whole phase.
+                  </p>
+                </>
+              )}
+            </section>
+            <section className="card matchup-list matchup-best">
               <h2>Best targets <span className="muted small">most points removed</span></h2>
               <ul>
                 {bestTargets.map(({ att, picks }) => (
@@ -288,7 +351,7 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
                 ))}
               </ul>
             </section>
-            <section className="card matchup-list">
+            <section className="card matchup-list matchup-threats">
               <h2>Biggest threats <span className="muted small">most likely to destroy each target</span></h2>
               <ul>
                 {threats.map(({ tg, picks }) => (

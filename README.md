@@ -103,12 +103,17 @@ attacking every unit of another saved list, in the Shooting or Fight phase:
   identical units one row or column, marked ×N, as for combined cards in the printed roster.
 - **Best targets**: for each of your units, the enemy units it removes the most points of.
 - **Biggest threats**: for each enemy unit, your units most likely to destroy it.
+- **Army summary**: each unit picks a target in turn (the attack removing the most points
+  not already removed), giving the expected points of the enemy army removed in one phase.
+- **This list attacks / Opponent attacks** swaps which list attacks.
 
-Targets use each unit's real size and attached Leaders. Shooting uses every ranged weapon
+Targets use each unit's real size, attached Leaders, and the invulnerable saves, Save, Wounds
+and Feel No Pain their wargear gives (on the models carrying it, or the whole unit when the
+rule says so). Shooting uses every ranged weapon
 (pistols only for models with no other gun) in its best firing mode for each target; in the
 Fight phase each model uses its best melee weapon (plus Extra Attacks weapons). Everything is
-assumed in range and visible; unit abilities, detachment rules, stratagems and wargear saves
-aren't included.
+assumed in range and visible; unit abilities, detachment rules, stratagems and conditional
+wargear effects (e.g. "against mortal wounds") aren't included.
 
 ## Scripts
 
@@ -144,7 +149,7 @@ tests/            Unit tests
 - [ ] Other detachment list-building rules: extra copies of named characters (e.g. "up to three of each"), detachments that let a different faction's Character be Warlord
 - [x] Combat calculator: a list unit against any unit, with weapon abilities and manual modifiers
 - [x] List vs List: every unit of a list against every unit of another, with best targets and biggest threats
-- [ ] List vs List: army-wide summary (points removed per phase), reverse view, wargear saves (e.g. storm shields)
+- [x] List vs List: army-wide summary, swapping attacker and defender, saves from wargear
 - [ ] Combat calculator: read unit abilities, enhancements and detachment rules automatically; attacker from any faction; launch it from a unit in the roster
 - [ ] Verify the Space Marine chapter rules: choosing a chapter hides and flags other chapters' units; without a chapter, mixing chapters is flagged; a chapter detachment needs its chapter. Saga of the Beastslayer, Blade of Ultramar, Medusa's Wrath and Shadowmark Talon name no chapter in their rules, so they are open to any chapter
 - Later: data-change warnings for saved lists, more export formats, saved list versions, list comparison, collection tracking

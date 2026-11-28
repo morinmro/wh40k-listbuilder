@@ -8,7 +8,7 @@ import type { FactionIndex } from '../model/faction.ts';
 import { unitPoints } from '../model/points.ts';
 import { cardSignature } from '../export/cards.ts';
 import { diceMean, percentile, simulate, targetModels, weaponConfig, type SimResult, type Situation, type Target, type Weapon } from './engine.ts';
-import { attackerUnits, defaultCount, lowerKeywords, modelGroups, toWeapon, unitWeapons, type AttackerUnit, type AttackerWeapon } from './units.ts';
+import { attackerUnits, defaultCount, listUnitTarget, toWeapon, unitWeapons, type AttackerUnit, type AttackerWeapon } from './units.ts';
 
 export type Phase = Situation['phase'];
 
@@ -80,14 +80,8 @@ export interface MatchTarget {
 export function listTargets(list: ArmyList, f: FactionIndex, combine = false): MatchTarget[] {
   return unitGroups(list, f, combine).map((grp) => {
     const a = grp.units[0]!;
-    const [body, ...leaders] = a.members;
-    const groups = modelGroups(body!.ds, body!.unit.models, body!.unit.compositionIndex);
-    const keywords = lowerKeywords(body!.ds);
-    for (const l of leaders) {
-      groups.push(...modelGroups(l.ds, l.unit.models, l.unit.compositionIndex, false).map((g) => ({ ...g, isCharacter: true })));
-      for (const k of lowerKeywords(l.ds)) keywords.add(k);
-    }
-    const target: Target = { name: grp.label, groups, keywords };
+    const target = listUnitTarget(grp.label, a.members);
+    const groups = target.groups;
     const pointsEach = grp.units.map((u) => u.members.reduce((s, m) => s + unitPoints(list, m.unit, f).total, 0));
     return {
       uid: a.uid,
@@ -244,3 +238,68 @@ export function runJob(job: MatchJob, trials = MATCH_TRIALS): MatchCell {
 export const woundShare = (c: MatchCell, t: MatchTarget) => (t.wounds ? c.meanWoundsLost / t.wounds : 0);
 /** The target's points, scaled by the share of its wounds lost. */
 export const pointsRemoved = (c: MatchCell, t: MatchTarget) => woundShare(c, t) * t.points;
+
+// ------------------------------------------------------------------ army summary
+
+/** One attacking unit's target in the army summary. */
+export interface Assignment {
+  /** Indexes into the attackers / targets (combined entries stand for several units). */
+  a: number;
+  t: number;
+  /** Which copy of a combined target (0 for a single unit). */
+  targetCopy: number;
+  /** Expected share of the target's wounds this attack removes (after earlier attacks). */
+  share: number;
+  points: number;
+}
+
+export interface ArmySummary {
+  assignments: Assignment[];
+  /** Expected points of the target list removed. */
+  points: number;
+  /** Points of the whole target list. */
+  totalPoints: number;
+  /** Attacking units with nothing useful to attack. */
+  idle: number;
+}
+
+/**
+ * Every attacking unit picks a target, one at a time: each pick is the attack that
+ * removes the most expected points, counting only what earlier picks haven't already
+ * removed from that target. A unit attacks one target with all its weapons.
+ * Expected shares are added, so this is an estimate, not a simulation of the whole phase.
+ */
+export function armySummary(attackers: MatchAttacker[], targets: MatchTarget[], cell: (a: number, t: number) => MatchCell | undefined): ArmySummary {
+  // Expand combined entries into their units.
+  const units = attackers.flatMap((att, a) => Array.from({ length: att.copies }, () => a));
+  const left = targets.map((tg) => tg.pointsEach.map(() => 1));
+  const free = units.map(() => true);
+  const assignments: Assignment[] = [];
+  for (;;) {
+    let best: (Assignment & { unit: number }) | null = null;
+    units.forEach((a, unit) => {
+      if (!free[unit]) return;
+      targets.forEach((tg, t) => {
+        const c = cell(a, t);
+        if (!c || c.none) return;
+        const share = woundShare(c, tg);
+        tg.pointsEach.forEach((pts, copy) => {
+          const s = Math.min(share, left[t]![copy]!);
+          const points = s * pts;
+          if (points > 0 && (!best || points > best.points)) best = { unit, a, t, targetCopy: copy, share: s, points };
+        });
+      });
+    });
+    if (!best) break;
+    const b: Assignment & { unit: number } = best;
+    free[b.unit] = false;
+    left[b.t]![b.targetCopy]! -= b.share;
+    assignments.push({ a: b.a, t: b.t, targetCopy: b.targetCopy, share: b.share, points: b.points });
+  }
+  return {
+    assignments,
+    points: assignments.reduce((s, x) => s + x.points, 0),
+    totalPoints: targets.reduce((s, tg) => s + tg.pointsEach.reduce((x, y) => x + y, 0), 0),
+    idle: free.filter(Boolean).length,
+  };
+}

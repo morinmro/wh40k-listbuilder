@@ -688,14 +688,15 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
 .granted-keywords .value { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
 /* ---- List vs List */
-.matchup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'controls controls' 'matrix matrix' 'best threats'; gap: 14px; padding: 14px; max-width: 1600px; margin: 0 auto; }
+.matchup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'controls controls' 'matrix matrix' 'summary summary' 'best threats'; gap: 14px; padding: 14px; max-width: 1600px; margin: 0 auto; }
 .matchup > .card { margin: 0; }
 .matchup-controls { grid-area: controls; }
 .matchup-matrix { grid-area: matrix; min-width: 0; }
-.matchup-list:nth-of-type(3) { grid-area: best; }
-.matchup-list:nth-of-type(4) { grid-area: threats; }
+.matchup-summary { grid-area: summary; }
+.matchup-best { grid-area: best; }
+.matchup-threats { grid-area: threats; }
 @media (max-width: 900px) {
-  .matchup { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'controls' 'matrix' 'best' 'threats'; padding: 10px; }
+  .matchup { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'controls' 'matrix' 'summary' 'best' 'threats'; padding: 10px; }
 }
 .matchup-control-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 20px; }
 .matchup-control-row .field { flex: 0 1 340px; margin-bottom: 0; }
@@ -724,3 +725,4 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
 .matchup-list > ul > li { padding: 6px 0; border-bottom: 1px solid var(--line); }
 .matchup-list-name { font-weight: 600; }
 .matchup-list ol { margin: 2px 0 0; padding-left: 1.4em; font-size: 0.9rem; }
+.matchup-summary .combat-table th:nth-child(2), .matchup-summary .combat-table td:nth-child(2) { text-align: left; }
