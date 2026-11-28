@@ -9,6 +9,7 @@ import {
   MATCH_TRIALS, armySummary, chooseWeapons, listAttackers, listTargets, matchJobs, pointsRemoved, woundShare,
   type MatchCell, type MatchTarget, type Phase,
 } from '../combat/matchup.ts';
+import { grantText } from '../combat/units.ts';
 import { useSaved } from './useSaved.ts';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 
@@ -20,7 +21,7 @@ interface Props {
   onClose: () => void;
 }
 
-type Metric = 'wounds' | 'destroy';
+type Metric = 'wounds' | 'models' | 'destroy';
 
 const pct = (p: number) => (p >= 0.995 ? '>99%' : p > 0 && p < 0.005 ? '<1%' : `${Math.round(p * 100)}%`);
 /** "75 pts", or "75–85 pts" for identical units whose repeat copies cost more. */
@@ -46,7 +47,7 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   const [combine, setCombine] = useField('combine', true);
   /** False: this list attacks the opponent. True: the opponent attacks this list. */
   const [swapped, setSwapped] = useField('swapped', false);
-  const [metric, setMetric] = useField<Metric>('metric', 'wounds', (v) => v === 'wounds' || v === 'destroy');
+  const [metric, setMetric] = useField<Metric>('metric', 'wounds', (v) => v === 'wounds' || v === 'models' || v === 'destroy');
   const sit: Situation = useMemo(
     () => ({ ...DEFAULT_SITUATION, phase, halfRange, stationary, cover, charged }),
     [phase, halfRange, stationary, cover, charged],
@@ -107,7 +108,10 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   }, [jobs]);
 
   const cell = (a: number, t: number) => cells[a * targets.length + t];
-  const value = (c: MatchCell, tg: MatchTarget) => (metric === 'destroy' ? c.destroyChance : woundShare(c, tg));
+  /** 0–1, for the cell's colour. */
+  const value = (c: MatchCell, tg: MatchTarget) =>
+    metric === 'destroy' ? c.destroyChance : metric === 'models' ? (tg.models ? c.meanKilled / tg.models : 0) : woundShare(c, tg);
+  const cellText = (c: MatchCell, tg: MatchTarget) => (metric === 'models' ? num(c.meanKilled) : pct(value(c, tg)));
   const doneCount = cells.filter(Boolean).length;
   const complete = !running && jobs.length > 0 && doneCount === jobs.length;
   const summary = complete ? armySummary(attackers, targets, cell) : null;
@@ -136,6 +140,7 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   const selAtt = selected ? attackers[selected.a] : undefined;
   const selTg = selected ? targets[selected.t] : undefined;
   const selWeapons = selAtt && selTg ? chooseWeapons(selAtt.weapons, phase, selTg.target, sit) : [];
+  const selGrants = (selAtt?.grants ?? []).filter((g) => !g.kind || g.kind === (phase === 'fight' ? 'Melee' : 'Ranged'));
   const phaseWord = phase === 'fight' ? 'melee' : 'ranged';
 
   return (
@@ -192,8 +197,9 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
             Every unit of <b>{attSide.name}</b>{sideText(attSide)} attacks every unit of <b>{defSide.name}</b>{sideText(defSide)}, {MATCH_TRIALS.toLocaleString()} simulated
             attacks each. Shooting uses every ranged weapon (pistols only on models with no other gun) in its best mode for each
             target; in the Fight phase each model uses its best melee weapon for the target. Everything is assumed in range and
-            visible. Targets get the invulnerable saves, Save, Wounds and Feel No Pain their wargear gives (e.g. storm shields);
-            unit abilities, detachment rules, stratagems and conditional wargear effects aren't included.
+            visible. Weapons get the abilities their unit's or Leaders' abilities give them (e.g. Sustained Hits from a Leader).
+            Targets get the invulnerable saves, Save, Wounds and Feel No Pain their wargear gives (e.g. storm shields); other
+            unit abilities, detachment rules, stratagems and conditional effects aren't included.
           </p>
         </section>
 
@@ -206,7 +212,7 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
               </span>
             </h2>
             <div className="seg small" role="radiogroup" aria-label="Cells show">
-              {([['wounds', 'Wounds lost'], ['destroy', 'Chance to destroy']] as const).map(([v, text]) => (
+              {([['wounds', 'Wounds lost'], ['models', 'Models destroyed'], ['destroy', 'Chance to destroy']] as const).map(([v, text]) => (
                 <button key={v} role="radio" aria-checked={metric === v} className={metric === v ? 'on' : ''} onClick={() => setMetric(v)}>
                   {text}
                 </button>
@@ -253,7 +259,7 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
                                 }
                                 onClick={() => setSelected(isSel ? null : { a, t })}
                               >
-                                {!c ? '…' : c.none ? '–' : pct(v)}
+                                {!c ? '…' : c.none ? '–' : cellText(c, tg)}
                               </button>
                             </td>
                           );
@@ -264,7 +270,11 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
                 </table>
               </div>
               <p className="muted small">
-                {metric === 'wounds' ? 'Average share of the target unit’s wounds lost.' : 'Chance to destroy the whole target unit.'} Click a
+                {metric === 'wounds'
+                  ? 'Average share of the target unit’s wounds lost.'
+                  : metric === 'models'
+                    ? 'Average number of the target unit’s models destroyed (shaded by the share of the unit).'
+                    : 'Chance to destroy the whole target unit.'} Click a
                 cell for details.{combine && ' Identical units share a row or column (×N); figures are for one of them.'}
               </p>
               {sel && selAtt && selTg && (
@@ -281,6 +291,7 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
                         <div><b>{Math.round(pointsRemoved(sel, selTg))}</b><span className="muted small">of {ptsText(selTg)} removed (by wounds lost){selTg.copies > 1 ? ', per unit' : ''}</span></div>
                       </div>
                       <p className="small"><span className="muted">Weapons: </span>{selWeapons.map((w) => `${w.count}× ${w.name}`).join(', ')}</p>
+                      {selGrants.map((g, i) => <p key={i} className="small muted">{grantText(g)}</p>)}
                     </>
                   )}
                 </div>

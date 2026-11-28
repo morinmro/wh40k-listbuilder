@@ -89,8 +89,12 @@ attacking any unit from any faction (10,000 simulated attacks per change):
   critical hits, granted Lethal/Sustained Hits and Devastating Wounds, and modifiers.
 
 Weapon abilities (Rapid Fire, Blast, Melta, Heavy, Torrent, Lance, Twin-linked, Anti-X,
-Sustained/Lethal Hits, Devastating Wounds and so on) are applied automatically. Unit
-abilities, detachment rules, stratagems and auras aren't yet: set them with the modifiers.
+Sustained/Lethal Hits, Devastating Wounds and so on) are applied automatically, including ones
+the unit's own abilities, its attached Leaders' abilities or its wargear give its weapons (e.g.
+"while this model is leading a unit, ranged weapons ... have [SUSTAINED HITS 1]"). Those that
+depend on a situation (after a charge, within some distance, while targeting something) and
+other unit abilities, detachment rules, stratagems and auras aren't read yet: set them with the
+modifiers.
 
 ## List vs List
 
@@ -98,7 +102,8 @@ abilities, detachment rules, stratagems and auras aren't yet: set them with the 
 attacking every unit of another saved list, in the Shooting or Fight phase:
 
 - **Matrix**: your units down the side, the opponent's across the top. Each cell shows the
-  average share of the target's wounds lost, or the chance to destroy it; click one for the
+  average share of the target's wounds lost, the average number of its models destroyed, or
+  the chance to destroy it; click one for the
   median, percentiles and the weapons used. **Combine identical units** (on by default) gives
   identical units one row or column, marked ×N, as for combined cards in the printed roster.
 - **Best targets**: for each of your units, the enemy units it removes the most points of.
@@ -112,8 +117,9 @@ and Feel No Pain their wargear gives (on the models carrying it, or the whole un
 rule says so). Shooting uses every ranged weapon
 (pistols only for models with no other gun) in its best firing mode for each target; in the
 Fight phase each model uses its best melee weapon (plus Extra Attacks weapons). Everything is
-assumed in range and visible; unit abilities, detachment rules, stratagems and conditional
-wargear effects (e.g. "against mortal wounds") aren't included.
+assumed in range and visible. Weapons get the abilities their unit's, Leaders' or wargear's
+abilities give them, as on the Combat page. Other unit abilities, detachment rules, stratagems
+and conditional effects (e.g. "against mortal wounds") aren't included.
 
 ## Scripts
 
@@ -150,7 +156,8 @@ tests/            Unit tests
 - [x] Combat calculator: a list unit against any unit, with weapon abilities and manual modifiers
 - [x] List vs List: every unit of a list against every unit of another, with best targets and biggest threats
 - [x] List vs List: army-wide summary, swapping attacker and defender, saves from wargear
-- [ ] Combat calculator: read unit abilities, enhancements and detachment rules automatically; attacker from any faction; launch it from a unit in the roster
+- [x] Combat calculator and List vs List: weapon abilities given by unit, Leader and wargear abilities
+- [ ] Combat calculator: read other unit abilities (e.g. hit roll modifiers and re-rolls from Leaders), enhancements and detachment rules automatically; attacker from any faction; launch it from a unit in the roster
 - [ ] Verify the Space Marine chapter rules: choosing a chapter hides and flags other chapters' units; without a chapter, mixing chapters is flagged; a chapter detachment needs its chapter. Saga of the Beastslayer, Blade of Ultramar, Medusa's Wrath and Shadowmark Talon name no chapter in their rules, so they are open to any chapter
 - Later: data-change warnings for saved lists, more export formats, saved list versions, list comparison, collection tracking
 

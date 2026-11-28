@@ -5,7 +5,7 @@ import type { ArmyList } from '../model/list.ts';
 import type { FactionIndex } from '../model/faction.ts';
 import { loadFaction } from '../data/load.ts';
 import { DEFAULT_SITUATION, percentile, simulate, targetModels, targetToughness, type Reroll, type Situation, type Weapon } from '../combat/engine.ts';
-import { attackerUnits, buildTarget, defaultCount, sizeRange, toWeapon, unitWeapons, type AttackerWeapon } from '../combat/units.ts';
+import { attackerUnits, attackerWeapons, buildTarget, defaultCount, grantText, sizeRange, toWeapon, type AttackerWeapon } from '../combat/units.ts';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 
 interface Props {
@@ -48,9 +48,10 @@ export function CombatView({ list, f, index, onClose }: Props) {
   const sit = useMemo(() => ({ ...DEFAULT_SITUATION, ...savedSit }), [savedSit]);
   const patch = (p: Partial<Situation>) => setSit((s) => ({ ...s, ...p }));
 
-  const weapons = useMemo(() => (attacker ? attacker.members.flatMap((m) => unitWeapons(m.ds, m.unit)) : []), [attacker]);
+  const { weapons, grants } = useMemo(() => (attacker ? attackerWeapons(attacker.members) : { weapons: [], grants: [] }), [attacker]);
   /** Ranged weapons in the Shooting phase, melee weapons in the Fight phase. */
   const phaseKind = sit.phase === 'fight' ? 'Melee' : 'Ranged';
+  const phaseGrants = grants.filter((g) => !g.kind || g.kind === phaseKind);
   const phaseWeapons = useMemo(() => weapons.filter((w) => w.kind === phaseKind), [weapons, phaseKind]);
   // Changed weapons only; the rest use their defaults. Keys include the unit's id, so each
   // attacker keeps its own choices.
@@ -193,6 +194,11 @@ export function CombatView({ list, f, index, onClose }: Props) {
                   );
                 })}
               </ul>
+              {phaseGrants.length > 0 && (
+                <ul className="combat-grants small">
+                  {phaseGrants.map((g, i) => <li key={i}>{grantText(g)}</li>)}
+                </ul>
+              )}
               <p className="muted small">
                 Counts come from the unit's wargear.{' '}
                 {phaseKind === 'Melee' ? 'Each model normally fights with one melee weapon, so untick extras.' : 'Pistols only count for models with no other ranged weapon.'}
@@ -318,8 +324,9 @@ export function CombatView({ list, f, index, onClose }: Props) {
           </div>
           <button className="ghost small" onClick={() => setSit({ ...DEFAULT_SITUATION, phase: sit.phase })}>Reset situation</button>
           <p className="muted small">
-            Weapon abilities are applied automatically. Unit abilities, detachment rules, stratagems and auras aren't: set
-            them with the modifiers above.
+            Weapon abilities are applied automatically, including ones the unit's or its Leaders' abilities give its
+            weapons (listed under Attacker). Other unit abilities, detachment rules, stratagems and auras aren't: set them
+            with the modifiers above.
           </p>
         </section>
 

@@ -8,7 +8,7 @@ import type { FactionIndex } from '../model/faction.ts';
 import { unitPoints } from '../model/points.ts';
 import { cardSignature } from '../export/cards.ts';
 import { diceMean, percentile, simulate, targetModels, weaponConfig, type SimResult, type Situation, type Target, type Weapon } from './engine.ts';
-import { attackerUnits, defaultCount, listUnitTarget, toWeapon, unitWeapons, type AttackerUnit, type AttackerWeapon } from './units.ts';
+import { attackerUnits, attackerWeapons, defaultCount, listUnitTarget, toWeapon, type AppliedGrant, type AttackerUnit, type AttackerWeapon } from './units.ts';
 
 export type Phase = Situation['phase'];
 
@@ -182,6 +182,8 @@ export interface MatchAttacker {
   /** How many identical units this entry stands for. */
   copies: number;
   weapons: AttackerWeapon[];
+  /** Weapon abilities given by the unit's or its Leaders' abilities (already in `weapons`). */
+  grants: AppliedGrant[];
 }
 
 export function listAttackers(list: ArmyList, f: FactionIndex, combine = false): MatchAttacker[] {
@@ -189,7 +191,7 @@ export function listAttackers(list: ArmyList, f: FactionIndex, combine = false):
     uid: g.units[0]!.uid,
     label: g.label,
     copies: g.units.length,
-    weapons: g.units[0]!.members.flatMap((m) => unitWeapons(m.ds, m.unit)),
+    ...attackerWeapons(g.units[0]!.members),
   }));
 }
 

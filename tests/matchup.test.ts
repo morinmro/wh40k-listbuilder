@@ -4,7 +4,7 @@ import { FactionIndex } from '../src/model/faction.ts';
 import { newList, type ArmyList, type ListUnit } from '../src/model/list.ts';
 import { situation, type Target } from '../src/combat/engine.ts';
 import { armySummary, chooseWeapons, expectedDamage, listAttackers, listTargets, matchJobs, runJob, type MatchCell, type MatchTarget } from '../src/combat/matchup.ts';
-import { listUnitTarget, parseWargearDefence, toWeapon, type AttackerWeapon } from '../src/combat/units.ts';
+import { listUnitTarget, parseWargearDefence, parseWeaponGrants, toWeapon, unitGrants, withGrants, type AttackerWeapon } from '../src/combat/units.ts';
 
 // Synthetic fixtures only: no Games Workshop data.
 
@@ -96,7 +96,7 @@ describe('targets from a list', () => {
 
   it('runs every pairing and marks units with no weapons for the phase', () => {
     const ts = listTargets(list, f);
-    const att = [{ uid: 'a', label: 'Gunners', copies: 1, weapons: [aw('gun', [prof('Gun', { A: '3' })], [['Trooper', 10]])] }];
+    const att = [{ uid: 'a', label: 'Gunners', copies: 1, weapons: [aw('gun', [prof('Gun', { A: '3' })], [['Trooper', 10]])], grants: [] }];
     const shooting = matchJobs(att, ts, situation()).map((j) => runJob(j, 500));
     expect(shooting.map((c) => [c.a, c.t, c.none])).toEqual([[0, 0, false], [0, 1, false]]);
     expect(shooting[1]!.meanWoundsLost).toBeGreaterThan(0);
@@ -162,7 +162,7 @@ describe('army summary', () => {
   const c = (a: number, t: number, wounds: number): MatchCell => ({ a, t, none: false, meanKilled: 0, meanWoundsLost: wounds, destroyChance: 0, median: 0, p25: 0, p75: 0 });
 
   it('spreads attacks so a target isn’t removed more than once', () => {
-    const atts = [{ uid: 'x', label: 'X', copies: 2, weapons: [] }];
+    const atts = [{ uid: 'x', label: 'X', copies: 2, weapons: [], grants: [] }];
     const ts = [mt('A', [100]), mt('B', [100])];
     // Each attacker removes 70% of A or 50% of B.
     const s = armySummary(atts, ts, (a, t) => c(a, t, t === 0 ? 7 : 5));
@@ -173,9 +173,68 @@ describe('army summary', () => {
   });
 
   it('counts each copy of a combined target, and units with nothing to attack', () => {
-    const atts = [{ uid: 'x', label: 'X', copies: 2, weapons: [] }, { uid: 'y', label: 'Y', copies: 1, weapons: [] }];
+    const atts = [{ uid: 'x', label: 'X', copies: 2, weapons: [], grants: [] }, { uid: 'y', label: 'Y', copies: 1, weapons: [], grants: [] }];
     const s = armySummary(atts, [mt('A', [75, 85])], (a, t) => (a === 1 ? { ...c(a, t, 0), none: true } : c(a, t, 10)));
     expect(s.assignments.map((x) => [x.targetCopy, x.points])).toEqual([[1, 85], [0, 75]]);
     expect(s.idle).toBe(1);
+  });
+});
+
+describe('weapon abilities from unit and Leader abilities', () => {
+  const ab = (name: string, descriptionHtml: string, type = 'Datasheet') => ({ line: 1, abilityId: '', name, descriptionHtml, type, parameter: '', model: '' });
+
+  it('reads leading, own-unit and wargear wordings, and skips conditional ones', () => {
+    expect(parseWeaponGrants('While this model is leading a unit, ranged weapons equipped by models in that unit have the [SUSTAINED HITS 1] ability.'))
+      .toEqual([{ scope: 'led', kind: 'Ranged', abilities: ['SUSTAINED HITS 1'] }]);
+    expect(parseWeaponGrants('While this model is leading a unit, melee weapons equipped by models in that unit have the [LETHAL HITS] and [LANCE] abilities.'))
+      .toEqual([{ scope: 'led', kind: 'Melee', abilities: ['LETHAL HITS', 'LANCE'] }]);
+    expect(parseWeaponGrants('While this unit contains a Prime, ranged weapons equipped by models in this unit have the [SUSTAINED HITS 1] ability.'))
+      .toEqual([{ scope: 'unit', contains: 'Prime', kind: 'Ranged', abilities: ['SUSTAINED HITS 1'] }]);
+    expect(parseWeaponGrants('Ranged weapons equipped by models in the bearer’s unit have the [IGNORES COVER] ability.'))
+      .toEqual([{ scope: 'bearer', kind: 'Ranged', abilities: ['IGNORES COVER'] }]);
+    for (const s of [
+      'Each time this unit makes a Charge move, until the end of the turn, weapons equipped by models in this unit have the [LANCE] ability.',
+      'Ranged weapons equipped by models in this unit have the [LETHAL HITS] ability while targeting an enemy unit within half range.',
+      'While a friendly Gaunt unit is within 6" of this model, ranged weapons equipped by models in that unit have the [ASSAULT] ability.',
+    ])
+      expect(parseWeaponGrants(s)).toEqual([]);
+  });
+
+  const cmd = sheet('cmd', 'Command Squad', {
+    isCharacter: true,
+    models: [model('Trooper', '3', '1', '4+'), model('Prime', '3', '3', '4+')],
+    compositions: [[{ line: 1, min: 1, max: 1, name: 'Prime' }, { line: 2, min: 4, max: 4, name: 'Troopers' }]],
+    abilities: [ab('Prime', 'While this unit contains a Prime, ranged weapons equipped by models in this unit have the [SUSTAINED HITS 1] ability.')],
+  });
+  const officer = sheet('off', 'Officer', {
+    isCharacter: true, models: [model('Officer', '3', '3', '4+')], compositions: [[{ line: 1, min: 1, max: 1, name: 'Officer' }]],
+    abilities: [ab('Orders', 'While this model is leading a unit, ranged weapons equipped by models in that unit have the [LETHAL HITS] ability.')],
+  });
+
+  it('applies own-unit grants to the whole attached unit, and leading grants only when attached', () => {
+    const led = unitGrants([{ ds: squad, unit: unit('s', squad, 10) }, { ds: cmd, unit: unit('c', cmd, 5) }]);
+    expect(led.map((g) => [g.source, g.abilities])).toEqual([['Prime', ['SUSTAINED HITS 1']]]);
+    // Not leading: its leading ability does nothing.
+    expect(unitGrants([{ ds: officer, unit: unit('o', officer, 1) }])).toEqual([]);
+    expect(unitGrants([{ ds: squad, unit: unit('s', squad, 10) }, { ds: officer, unit: unit('o', officer, 1) }]).map((g) => g.source)).toEqual(['Orders']);
+  });
+
+  it('needs the named model in the unit', () => {
+    const noPrime = sheet('np', 'Other Squad', { ...cmd, id: 'np', compositions: [[{ line: 2, min: 5, max: 5, name: 'Troopers' }]] });
+    expect(unitGrants([{ ds: noPrime, unit: unit('n', noPrime, 5) }])).toEqual([]);
+  });
+
+  it('adds the granted abilities to matching weapons only', () => {
+    const rifle = aw('rifle', [prof('Rifle', { abilitiesHtml: 'Rapid Fire 1' })], [['Trooper', 9]]);
+    const knife = aw('knife', [melee('Knife')], [['Trooper', 9]]);
+    const [r, k] = withGrants([rifle, knife], [{ scope: 'unit', kind: 'Ranged', abilities: ['SUSTAINED HITS 1'] }]);
+    expect(r!.profiles[0]!.abilitiesHtml).toBe('Rapid Fire 1, SUSTAINED HITS 1');
+    expect(k).toBe(knife);
+    // Already has it: unchanged.
+    const twice = withGrants([r!], [{ scope: 'unit', kind: null, abilities: ['SUSTAINED HITS 1'] }]);
+    expect(twice[0]!.profiles[0]!.abilitiesHtml).toBe('Rapid Fire 1, SUSTAINED HITS 1');
+    // The engine reads it.
+    const plain = expectedDamage(toWeapon(rifle.profiles[0]!, 9)!, tgt(4, 4), situation());
+    expect(expectedDamage(toWeapon(r!.profiles[0]!, 9)!, tgt(4, 4), situation())).toBeGreaterThan(plain);
   });
 });

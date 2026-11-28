@@ -84,6 +84,131 @@ export function unitWeapons(ds: Datasheet, unit: ListUnit): AttackerWeapon[] {
   return [...byBase.values()];
 }
 
+// ------------------------------------------------------------------ abilities that give weapons abilities
+
+/** Weapon abilities that a datasheet or wargear ability gives the weapons of a unit. */
+export interface WeaponGrant {
+  /** 'led': while this model leads a unit; 'unit': this unit; 'bearer': the bearer's unit (wargear). */
+  scope: 'led' | 'unit' | 'bearer';
+  /** Only while the unit contains this model or keyword. */
+  contains?: string;
+  /** null = every weapon. */
+  kind: 'Ranged' | 'Melee' | null;
+  /** e.g. ["SUSTAINED HITS 1"] */
+  abilities: string[];
+}
+
+const tokens = (s: string): string[] | null =>
+  /^\[[^\]]+\](?:(?:,\s*|,? and )\[[^\]]+\])*$/.test(s.trim()) ? [...s.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1]!.trim()) : null;
+const kindOf = (s: string | undefined) => (!s ? null : /^ranged$/i.test(s) ? 'Ranged' : 'Melee');
+
+/**
+ * Unconditional weapon-ability grants in an ability's text, e.g. "While this model is
+ * leading a unit, ranged weapons equipped by models in that unit have the [SUSTAINED HITS 1]
+ * ability." Conditions other than leading a unit or containing a model ("after a charge",
+ * "while targeting", "within 6\"") are skipped.
+ */
+export function parseWeaponGrants(html: string): WeaponGrant[] {
+  const text = plain(html).replace(/[’‘]/g, "'").replace(/\s+,/g, ',');
+  const out: WeaponGrant[] = [];
+  const contains = (s: string | undefined) => (s ? { contains: s.replace(/^(?:an?|one or more)\s+/i, '').replace(/\s+models?$/i, '').trim() } : {});
+  for (const s of text.split(/(?<=\.)\s+/)) {
+    let m: RegExpExecArray | null;
+    let t: string[] | null;
+    if (
+      (m = /^While this (?:model|unit) is leading a unit(?: and contains (.+?))?, (?:models in that unit have a Move characteristic of \S+ and )?(?:(ranged|melee) )?weapons equipped by models in that unit have the (.+?) abilit(?:y|ies)\.?$/i.exec(s)) &&
+      (t = tokens(m[3]!))
+    )
+      out.push({ scope: 'led', ...contains(m[1]), kind: kindOf(m[2]), abilities: t });
+    else if ((m = /^While this model is leading a unit, each time a model in that unit makes an attack, that attack has the (\[[^\]]+\]) ability\b/i.exec(s)) && (t = tokens(m[1]!)))
+      out.push({ scope: 'led', kind: null, abilities: t });
+    else if ((m = /^(?:While this unit contains (.+?), )?(?:(ranged|melee) )?weapons equipped by models in this unit have the (.+?) abilit(?:y|ies)\.?$/i.exec(s)) && (t = tokens(m[3]!)))
+      out.push({ scope: 'unit', ...contains(m[1]), kind: kindOf(m[2]), abilities: t });
+    else if ((m = /^(?:(ranged|melee) )?weapons equipped by models in the bearer's unit have the (.+?) abilit(?:y|ies)\.?$/i.exec(s)) && (t = tokens(m[2]!)))
+      out.push({ scope: 'bearer', kind: kindOf(m[1]), abilities: t });
+  }
+  return out;
+}
+
+/** A grant that applies to an attacker, with where it came from. */
+export interface AppliedGrant extends WeaponGrant {
+  source: string;
+  from: string;
+}
+
+type Member = { ds: Datasheet; unit: ListUnit };
+
+const looseKey = (s: string) => itemKey(s).replace(/s$/, '');
+
+/** Whether any member of the unit has the named model or keyword. */
+function unitContains(members: Member[], what: string): boolean {
+  const key = looseKey(what);
+  return members.some(({ ds, unit }) => {
+    const present = modelGroups(ds, unit.models, unit.compositionIndex).map((g) => g.name);
+    return (
+      looseKey(ds.name) === key ||
+      present.some((n) => looseKey(n) === key) ||
+      ds.keywords.some((k) => looseKey(k.keyword) === key && (!k.model || present.some((n) => partKeyMatches(n, k.model))))
+    );
+  });
+}
+
+/** Whether the unit carries the wargear item an ability is named after. */
+function carries(ds: Datasheet, unit: ListUnit, abilityName: string): boolean {
+  const key = itemKey(abilityName);
+  const lo = unitLoadout(ds, unit);
+  return [lo.unitGear, ...lo.parts.map((p) => p.gear)].some((g) => [...g].some(([k, v]) => v.n > 0 && near(key, k)));
+}
+
+/** The weapon-ability grants that apply to a unit and its attached Leaders. */
+export function unitGrants(members: Member[]): AppliedGrant[] {
+  const out: AppliedGrant[] = [];
+  members.forEach((m, i) => {
+    for (const a of m.ds.abilities) {
+      const wargear = /^wargear/i.test(a.type);
+      for (const g of parseWeaponGrants(a.descriptionHtml)) {
+        if (g.scope === 'led' && i === 0) continue; // only while leading
+        if (g.scope === 'bearer' ? !wargear || !carries(m.ds, m.unit, a.name) : wargear) continue;
+        if (g.contains && !unitContains(g.scope === 'led' ? [m] : members, g.contains)) continue;
+        out.push({ ...g, source: a.name, from: m.ds.name });
+      }
+    }
+  });
+  return out;
+}
+
+/** "Tempestor Prime (Militarum Tempestus Command Squad): ranged weapons have SUSTAINED HITS 1" */
+export const grantText = (g: AppliedGrant) =>
+  `${g.source}${g.source === g.from ? '' : ` (${g.from})`}: ${g.kind ? `${g.kind.toLowerCase()} weapons` : 'all weapons'} have ${g.abilities.join(', ')}`;
+
+const hasAbility =(html: string, token: string) => {
+  const [t] = parseAbilities(token.toLowerCase());
+  return !!t && parseAbilities(plain(html)).some((a) => a.name === t.name && a.antiKeyword === t.antiKeyword);
+};
+
+/** Weapons with the granted abilities added to each matching profile. */
+export function withGrants(weapons: AttackerWeapon[], grants: WeaponGrant[]): AttackerWeapon[] {
+  if (!grants.length) return weapons;
+  return weapons.map((w) => {
+    const add = grants.filter((g) => !g.kind || g.kind === w.kind).flatMap((g) => g.abilities);
+    if (!add.length) return w;
+    return {
+      ...w,
+      profiles: w.profiles.map((p) => {
+        let html = p.abilitiesHtml;
+        for (const t of add) if (!hasAbility(html, t)) html = html.trim() ? `${html}, ${t}` : t;
+        return html === p.abilitiesHtml ? p : { ...p, abilitiesHtml: html };
+      }),
+    };
+  });
+}
+
+/** Every weapon of a unit and its attached Leaders, with abilities granted to them. */
+export function attackerWeapons(members: Member[]): { weapons: AttackerWeapon[]; grants: AppliedGrant[] } {
+  const grants = unitGrants(members);
+  return { weapons: withGrants(members.flatMap((m) => unitWeapons(m.ds, m.unit)), grants), grants };
+}
+
 /** A list unit plus any Leaders attached to it, as one attacker. */
 export interface AttackerUnit {
   uid: string;
