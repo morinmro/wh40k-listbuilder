@@ -3,7 +3,8 @@ import type { Datasheet, FactionData, ModelProfile, WeaponProfile } from '../src
 import { FactionIndex } from '../src/model/faction.ts';
 import { newList, type ArmyList, type ListUnit } from '../src/model/list.ts';
 import { situation, type Target } from '../src/combat/engine.ts';
-import { armySummary, chooseWeapons, expectedDamage, listAttackers, listTargets, matchJobs, runJob, type MatchCell, type MatchTarget } from '../src/combat/matchup.ts';
+import { armySummary, chooseWeapons, expectedDamage, listAttackers, listTargets, matchJobs, pairing, runJob, type MatchCell, type MatchTarget } from '../src/combat/matchup.ts';
+import { applyAttackBonuses, bonusesFor, parseAttackBonuses } from '../src/combat/detachment.ts';
 import { listUnitTarget, parseWargearDefence, parseWeaponGrants, toWeapon, unitGrants, withGrants, type AttackerWeapon } from '../src/combat/units.ts';
 
 // Synthetic fixtures only: no Games Workshop data.
@@ -236,5 +237,53 @@ describe('weapon abilities from unit and Leader abilities', () => {
     // The engine reads it.
     const plain = expectedDamage(toWeapon(rifle.profiles[0]!, 9)!, tgt(4, 4), situation());
     expect(expectedDamage(toWeapon(r!.profiles[0]!, 9)!, tgt(4, 4), situation())).toBeGreaterThan(plain);
+  });
+});
+
+describe('detachment attack bonuses', () => {
+  const rule = (s: string) => parseAttackBonuses(s, 'Test Det', 'Drill');
+
+  it('reads unit keywords, attack type, target restrictions and the effect', () => {
+    expect(rule('Each time a model in a Trooper unit from your army makes a ranged attack that targets a visible unit (excluding MONSTERS and VEHICLES ), that attack has the [LETHAL HITS] ability.'))
+      .toEqual([{ detachment: 'Test Det', rule: 'Drill', unitKeywords: ['trooper'], kind: 'Ranged', target: 'non-monster/vehicle', ability: 'LETHAL HITS' }]);
+    expect(rule('Each time a model in a Tank unit from your army makes a ranged attack that targets a visible MONSTER or VEHICLE unit, that attack has the [LETHAL HITS] ability.')[0])
+      .toMatchObject({ unitKeywords: ['tank'], target: 'monster/vehicle' });
+    expect(rule('Each time a model in a SEER or WARDEN unit from your army makes an attack, re-roll a Hit roll of 1.')[0])
+      .toMatchObject({ unitKeywords: ['seer', 'warden'], kind: null, target: null, rerollHits: 'ones' });
+    expect(rule('Each time a model in a KNIGHT unit from your army makes a ranged attack that targets a visible target or makes a melee attack, re-roll a Hit roll of 1.')[0])
+      .toMatchObject({ kind: null, target: null });
+  });
+
+  it('skips rules that depend on a chosen unit, a doctrine or an unknown target condition', () => {
+    for (const s of [
+      'Each time a model in this unit makes an attack, add 1 to the Hit roll.',
+      'Each time a model in a Trooper unit from your army makes an attack: If the Iron Doctrine is active for that unit, re-roll a Hit roll of 1.',
+      'Each time a model in a Trooper unit from your army makes a ranged attack that targets the closest eligible unit, that attack has the [LETHAL HITS] ability.',
+    ])
+      expect(rule(s)).toEqual([]);
+  });
+
+  it('applies only to matching units, phases and targets', () => {
+    const [vsInfantry, vsVehicles] = [
+      ...rule('Each time a model in a Trooper unit from your army makes a ranged attack that targets a visible unit (excluding MONSTERS and VEHICLES), that attack has the [LETHAL HITS] ability.'),
+      ...rule('Each time a model in a Trooper unit from your army makes an attack, re-roll a Hit roll of 1.'),
+    ];
+    const all = [vsInfantry!, vsVehicles!];
+    const tank: Target = { ...tgt(10, 3, 12, 1), keywords: new Set(['vehicle']) };
+    expect(bonusesFor(all, new Set(['trooper']), 'shooting', tgt(3, 5))).toHaveLength(2);
+    expect(bonusesFor(all, new Set(['trooper']), 'shooting', tank)).toEqual([vsVehicles]);
+    expect(bonusesFor(all, new Set(['trooper']), 'fight', tgt(3, 5))).toEqual([vsVehicles]);
+    expect(bonusesFor(all, new Set(['monster']), 'shooting', tgt(3, 5))).toEqual([]);
+
+    const gun = aw('gun', [prof('Gun')], [['Trooper', 5]]);
+    const out = applyAttackBonuses([gun], situation(), all);
+    expect(out.weapons[0]!.profiles[0]!.abilitiesHtml).toBe('LETHAL HITS');
+    expect(out.sit.rerollHits).toBe('ones');
+    // Through a pairing: more damage with the rule than without.
+    const att = { uid: 'a', label: 'A', copies: 1, weapons: [gun], grants: [], keywords: new Set(['trooper']) };
+    const plain = pairing(att, tgt(4, 4), situation());
+    const boosted = pairing({ ...att, bonuses: all }, tgt(4, 4), situation());
+    expect(boosted.bonuses).toHaveLength(2);
+    expect(expectedDamage(boosted.weapons[0]!, tgt(4, 4), boosted.sit)).toBeGreaterThan(expectedDamage(plain.weapons[0]!, tgt(4, 4), plain.sit));
   });
 });

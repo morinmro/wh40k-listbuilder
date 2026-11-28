@@ -183,8 +183,14 @@ export interface Situation {
   cover: boolean;
   /** Shooting with Indirect Fire at a target that isn't visible. */
   indirect: boolean;
+  /** Modifier to the Hit roll (capped at +1 / -1 with the others). */
   hitMod: number;
   woundMod: number;
+  /**
+   * Change to the BS/WS characteristic, separate from Hit roll modifiers so both apply:
+   * +1 improves it (4+ becomes 3+).
+   */
+  skillMod: number;
   /** Modifier to the target's save rolls. */
   saveMod: number;
   /** Change to AP (-1 turns AP-1 into AP-2). */
@@ -213,6 +219,7 @@ export const DEFAULT_SITUATION: Situation = {
   indirect: false,
   hitMod: 0,
   woundMod: 0,
+  skillMod: 0,
   saveMod: 0,
   apMod: 0,
   damageMod: 0,
@@ -336,6 +343,9 @@ function rerollValues(policy: Reroll, table: number[]): Set<number> {
 }
 
 /** Everything about a weapon that's the same for every simulated attack. */
+/** After all modifiers are added up, a Hit or Wound roll modifier is at most +1 and at least -1. */
+export const capModifier = (m: number) => Math.max(-1, Math.min(1, m));
+
 export function weaponConfig(w: Weapon, target: Target, sit: Situation): WeaponConfig {
   const kw = target.keywords;
   const ranged = w.kind === 'Ranged';
@@ -351,8 +361,9 @@ export function weaponConfig(w: Weapon, target: Target, sit: Situation): WeaponC
 
   const heavy = ranged && sit.phase === 'shooting' && sit.stationary && !!weaponHas(w, 'heavy', kw);
   const inCover = ranged && (sit.cover || sit.indirect) && !weaponHas(w, 'ignores cover', kw);
-  const skill = (w.skill ?? 7) + (inCover ? 1 : 0);
-  const hitMod = sit.hitMod + (heavy ? 1 : 0);
+  // Characteristic changes (cover, BS/WS modifiers) aren't Hit roll modifiers, so the cap doesn't cover them.
+  const skill = (w.skill ?? 7) - sit.skillMod + (inCover ? 1 : 0);
+  const hitMod = capModifier(sit.hitMod + (heavy ? 1 : 0));
   const indirectFail = sit.indirect && ranged ? (sit.stationary ? 3 : 5) : 0;
   const hitTable = [0, 0, 0, 0, 0, 0, 0];
   for (let r = 1; r <= 6; r++) {
@@ -364,7 +375,7 @@ export function weaponConfig(w: Weapon, target: Target, sit: Situation): WeaponC
   const hitPolicy: Reroll = sit.indirect ? 'none' : sit.rerollHits;
 
   const need = woundNeeded(w.strength + sit.strengthMod, targetToughness(target));
-  const wmod = sit.woundMod + (weaponHas(w, 'lance', kw) && sit.charged ? 1 : 0);
+  const wmod = capModifier(sit.woundMod + (weaponHas(w, 'lance', kw) && sit.charged ? 1 : 0));
   const anti = antiThreshold(w, kw);
   const woundTable = [0, 0, 0, 0, 0, 0, 0];
   for (let r = 1; r <= 6; r++) {

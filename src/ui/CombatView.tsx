@@ -5,7 +5,8 @@ import type { ArmyList } from '../model/list.ts';
 import type { FactionIndex } from '../model/faction.ts';
 import { loadFaction } from '../data/load.ts';
 import { DEFAULT_SITUATION, percentile, simulate, targetModels, targetToughness, type Reroll, type Situation, type Weapon } from '../combat/engine.ts';
-import { attackerUnits, attackerWeapons, buildTarget, defaultCount, grantText, sizeRange, toWeapon, type AttackerWeapon } from '../combat/units.ts';
+import { attackerUnits, attackerWeapons, buildTarget, defaultCount, grantText, lowerKeywords, sizeRange, toWeapon, type AttackerWeapon } from '../combat/units.ts';
+import { applyAttackBonuses, bonusesFor, bonusText, listAttackBonuses } from '../combat/detachment.ts';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 
 interface Props {
@@ -97,11 +98,21 @@ export function CombatView({ list, f, index, onClose }: Props) {
   const [fnp, setFnp] = useField<number | null>('fnp', null, isNumOrNull);
   const target = useMemo(() => (targetDs ? buildTarget(targetDs, { models, leader, invuln, fnp }) : null), [targetDs, models, leader, invuln, fnp]);
 
+  // ---- detachment rules that always improve this unit's attacks against this target
+  const [detRules, setDetRules] = useField('detachmentRules', true);
+  const listBonuses = useMemo(() => listAttackBonuses(list, f), [list, f]);
+  const attackerKeywords = useMemo(() => new Set((attacker?.members ?? []).flatMap((m) => [...lowerKeywords(m.ds)])), [attacker]);
+  const bonuses = useMemo(
+    () => (detRules ? bonusesFor(listBonuses, attackerKeywords, sit.phase, target) : []),
+    [detRules, listBonuses, attackerKeywords, sit.phase, target],
+  );
+  const boosted = useMemo(() => applyAttackBonuses(phaseWeapons, sit, bonuses), [phaseWeapons, sit, bonuses]);
+
   // ---- weapons going into the simulation
   const chosen = useMemo(() => {
     const out: { w: Weapon; label: string; note?: string }[] = [];
     const skipped: string[] = [];
-    for (const aw of phaseWeapons) {
+    for (const aw of boosted.weapons) {
       const p = pick(aw);
       if (!p.on || p.count <= 0) continue;
       const prof = aw.profiles[Math.min(p.profile, aw.profiles.length - 1)]!;
@@ -117,14 +128,14 @@ export function CombatView({ list, f, index, onClose }: Props) {
       out.push({ w, label: `${p.count}× ${prof.name}` });
     }
     return { out, skipped };
-  }, [phaseWeapons, picks, sit.distance]);
+  }, [boosted, picks, sit.distance]);
 
-  const input = useDeferredValue({ chosen, target, sit });
+  const input = useDeferredValue({ chosen, target, sit: boosted.sit });
   const result = useMemo(() => {
     if (!input.target || !input.chosen.out.length) return null;
     return simulate(input.chosen.out.map((c) => c.w), input.target, input.sit, { trials: TRIALS });
   }, [input]);
-  const stale = input.chosen !== chosen || input.target !== target || input.sit !== sit;
+  const stale = input.chosen !== chosen || input.target !== target || input.sit !== boosted.sit;
 
   const total = target ? targetModels(target) : 0;
   const totalWounds = target ? target.groups.reduce((s, g) => s + g.count * g.wounds, 0) : 0;
@@ -198,6 +209,19 @@ export function CombatView({ list, f, index, onClose }: Props) {
                 <ul className="combat-grants small">
                   {phaseGrants.map((g, i) => <li key={i}>{grantText(g)}</li>)}
                 </ul>
+              )}
+              {listBonuses.length > 0 && (
+                <>
+                  <label className="toggle small">
+                    <input type="checkbox" checked={detRules} onChange={(e) => setDetRules(e.target.checked)} />
+                    <span>Detachment rules</span>
+                  </label>
+                  {detRules && (
+                    <ul className="combat-grants small">
+                      {bonuses.length ? bonuses.map((b, i) => <li key={i}>{bonusText(b)}</li>) : <li>None apply to this unit against this target.</li>}
+                    </ul>
+                  )}
+                </>
               )}
               <p className="muted small">
                 Counts come from the unit's wargear.{' '}
@@ -314,8 +338,9 @@ export function CombatView({ list, f, index, onClose }: Props) {
                 {[1, 2, 3].map((v) => <option key={v} value={v}>{v} (all weapons)</option>)}
               </select>
             </label>
-            <Mod label="Hit roll" v={sit.hitMod} set={(v) => patch({ hitMod: v })} />
-            <Mod label="Wound roll" v={sit.woundMod} set={(v) => patch({ woundMod: v })} />
+            <Mod label="BS / WS" hint="+1 improves" v={sit.skillMod} set={(v) => patch({ skillMod: v })} />
+            <Mod label="Hit roll" hint="max ±1 in total" v={sit.hitMod} set={(v) => patch({ hitMod: v })} />
+            <Mod label="Wound roll" hint="max ±1 in total" v={sit.woundMod} set={(v) => patch({ woundMod: v })} />
             <Mod label="Attacks" v={sit.attacksMod} set={(v) => patch({ attacksMod: v })} />
             <Mod label="Strength" v={sit.strengthMod} set={(v) => patch({ strengthMod: v })} />
             <Mod label="AP" hint="−1 improves" v={sit.apMod} set={(v) => patch({ apMod: v })} />
@@ -325,8 +350,8 @@ export function CombatView({ list, f, index, onClose }: Props) {
           <button className="ghost small" onClick={() => setSit({ ...DEFAULT_SITUATION, phase: sit.phase })}>Reset situation</button>
           <p className="muted small">
             Weapon abilities are applied automatically, including ones the unit's or its Leaders' abilities give its
-            weapons (listed under Attacker). Other unit abilities, detachment rules, stratagems and auras aren't: set them
-            with the modifiers above.
+            weapons, and detachment bonuses that always apply (both listed under Attacker). Other unit abilities, detachment
+            rules, stratagems and auras aren't: set them with the modifiers above.
           </p>
         </section>
 

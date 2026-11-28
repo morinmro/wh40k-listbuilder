@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   diceMean,
+  capModifier,
   diceText,
+  weaponConfig,
   parseAbilities,
   parseDice,
   simulate,
@@ -169,5 +171,36 @@ describe('wounds-lost percentiles', () => {
     expect(percentile(r.woundsLostDist, 0.5)).toBe(5);
     expect(percentile(r.woundsLostDist, 0.25)).toBe(4);
     expect(percentile(r.woundsLostDist, 0.75)).toBe(6);
+  });
+});
+
+describe('modifier caps', () => {
+  const cfg = (w: Weapon, sit: Partial<Situation>) => weaponConfig(w, target({ t: 4 }), situation(sit));
+  it('caps the Hit roll modifier at +1 / -1 after adding everything up', () => {
+    const heavy = weapon({ skill: 4, abil: 'heavy' });
+    // Heavy (+1) and +1 more is still +1: hits on 3+.
+    expect(cfg(heavy, { stationary: true, hitMod: 1 }).hitTable.slice(1)).toEqual([0, 0, 1, 1, 1, 2]);
+    expect(cfg(weapon({ skill: 4 }), { hitMod: -3 }).hitTable.slice(1)).toEqual([0, 0, 0, 0, 1, 2]);
+    // +1 and -1 cancel out.
+    expect(cfg(heavy, { stationary: true, hitMod: -1 }).hitTable.slice(1)).toEqual([0, 0, 0, 1, 1, 2]);
+  });
+  it('caps the Wound roll modifier the same way', () => {
+    const lance = weapon({ s: 4, abil: 'lance' });
+    // S4 vs T4 wounds on 4+; Lance on the charge (+1) and +1 more is still +1: 3+.
+    expect(cfg(lance, { charged: true, woundMod: 1 }).woundTable.slice(1)).toEqual([0, 0, 1, 1, 1, 2]);
+    expect(cfg(weapon({ s: 4 }), { woundMod: -2 }).woundTable.slice(1)).toEqual([0, 0, 0, 0, 1, 2]);
+    expect(capModifier(2)).toBe(1);
+  });
+});
+
+describe('BS/WS modifiers', () => {
+  const hits = (sit: Partial<Situation>) => weaponConfig(weapon({ skill: 4 }), target(), situation(sit)).hitTable.slice(1);
+  it('apply alongside a Hit roll modifier, outside its cap', () => {
+    expect(hits({ skillMod: 1 })).toEqual([0, 0, 1, 1, 1, 2]); // BS 3+
+    // BS 3+ and +1 to hit: hits on 2+.
+    expect(hits({ skillMod: 1, hitMod: 1 })).toEqual([0, 1, 1, 1, 1, 2]);
+    // +2 to hit is capped at +1, the BS change still counts.
+    expect(hits({ skillMod: 1, hitMod: 2 })).toEqual([0, 1, 1, 1, 1, 2]);
+    expect(hits({ skillMod: -1, hitMod: -1 })).toEqual([0, 0, 0, 0, 0, 2]);
   });
 });

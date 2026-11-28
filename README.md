@@ -97,15 +97,25 @@ attacking any unit from any faction (10,000 simulated attacks per change):
 - **Target**: faction, unit, size, an optional Leader, and invulnerable save / Feel No Pain
   overrides.
 - **Situation**: half range or distance, stationary, cover, indirect fire, charged, re-rolls,
-  critical hits, granted Lethal/Sustained Hits and Devastating Wounds, and modifiers.
+  critical hits, granted Lethal/Sustained Hits and Devastating Wounds, and modifiers. Hit and Wound roll
+  modifiers are capped at +1 / −1 after everything is added up (e.g. Heavy plus +1 is still +1).
+  BS/WS modifiers change the characteristic itself, so they stack with a Hit roll modifier
+  (BS 4+ with +1 BS and +1 to hit hits on 2+).
 
 Weapon abilities (Rapid Fire, Blast, Melta, Heavy, Torrent, Lance, Twin-linked, Anti-X,
 Sustained/Lethal Hits, Devastating Wounds and so on) are applied automatically, including ones
 the unit's own abilities, its attached Leaders' abilities or its wargear give its weapons (e.g.
 "while this model is leading a unit, ranged weapons ... have [SUSTAINED HITS 1]"). Those that
 depend on a situation (after a charge, within some distance, while targeting something) and
-other unit abilities, detachment rules, stratagems and auras aren't read yet: set them with the
-modifiers.
+other unit abilities, stratagems and auras aren't read yet: set them with the modifiers.
+
+**Detachment rules** (on by default) adds the list's detachment bonuses that always apply to
+attacks: "each time a model in a <keyword> unit from your army makes a (ranged/melee) attack
+(that targets ...), that attack has [ABILITY] / add 1 to the Hit or Wound roll / re-roll a Hit
+or Wound roll of 1". In the current data that's Combined Arms (Lethal Hits for Regiment units
+against non-Monster/Vehicle targets and for Squadron units against Monsters and Vehicles),
+Warpbane Task Force and Canoptek Court (re-roll Hit rolls of 1). Rules that depend on a chosen
+unit, a doctrine or imperative, a board area or Deep Strike aren't read.
 
 ## List vs List
 
@@ -129,8 +139,9 @@ rule says so). Shooting uses every ranged weapon
 (pistols only for models with no other gun) in its best firing mode for each target; in the
 Fight phase each model uses its best melee weapon (plus Extra Attacks weapons). Everything is
 assumed in range and visible. Weapons get the abilities their unit's, Leaders' or wargear's
-abilities give them, as on the Combat page. Other unit abilities, detachment rules, stratagems
-and conditional effects (e.g. "against mortal wounds") aren't included.
+abilities give them, and **Detachment rules** adds the attacking army's detachment bonuses, as
+on the Combat page. Other unit abilities, detachment rules, stratagems and conditional effects
+(e.g. "against mortal wounds") aren't included.
 
 ## Scripts
 
@@ -169,7 +180,8 @@ tests/            Unit tests
 - [x] List vs List: every unit of a list against every unit of another, with best targets and biggest threats
 - [x] List vs List: army-wide summary, swapping attacker and defender, saves from wargear
 - [x] Combat calculator and List vs List: weapon abilities given by unit, Leader and wargear abilities
-- [ ] Combat calculator: read other unit abilities (e.g. hit roll modifiers and re-rolls from Leaders), enhancements and detachment rules automatically; attacker from any faction; launch it from a unit in the roster
+- [x] Combat calculator and List vs List: detachment attack bonuses that always apply (e.g. Combined Arms)
+- [ ] Combat calculator: read other unit abilities (e.g. hit roll modifiers and re-rolls from Leaders), enhancements and situational detachment rules automatically; attacker from any faction; launch it from a unit in the roster
 - [ ] Verify the Space Marine chapter rules: choosing a chapter hides and flags other chapters' units; without a chapter, mixing chapters is flagged; a chapter detachment needs its chapter. Saga of the Beastslayer, Blade of Ultramar, Medusa's Wrath and Shadowmark Talon name no chapter in their rules, so they are open to any chapter. Detachments whose rules let you include another chapter's units (Deathwatch Support) are open to any chapter, and checks apply their points cap and Warlord limit
 - Later: data-change warnings for saved lists, more export formats, saved list versions, list comparison, collection tracking
 

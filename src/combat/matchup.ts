@@ -8,7 +8,8 @@ import type { FactionIndex } from '../model/faction.ts';
 import { unitPoints } from '../model/points.ts';
 import { cardSignature } from '../export/cards.ts';
 import { diceMean, percentile, simulate, targetModels, weaponConfig, type SimResult, type Situation, type Target, type Weapon } from './engine.ts';
-import { attackerUnits, attackerWeapons, defaultCount, listUnitTarget, toWeapon, type AppliedGrant, type AttackerUnit, type AttackerWeapon } from './units.ts';
+import { attackerUnits, attackerWeapons, defaultCount, listUnitTarget, lowerKeywords, toWeapon, type AppliedGrant, type AttackerUnit, type AttackerWeapon } from './units.ts';
+import { applyAttackBonuses, bonusesFor, listAttackBonuses, type AttackBonus } from './detachment.ts';
 
 export type Phase = Situation['phase'];
 
@@ -184,21 +185,41 @@ export interface MatchAttacker {
   weapons: AttackerWeapon[];
   /** Weapon abilities given by the unit's or its Leaders' abilities (already in `weapons`). */
   grants: AppliedGrant[];
+  /** The unit's keywords (lower case), for detachment rules. */
+  keywords?: Set<string>;
+  /** Attack bonuses from its army's detachment rules (applied per target in `pairing`). */
+  bonuses?: AttackBonus[];
 }
 
-export function listAttackers(list: ArmyList, f: FactionIndex, combine = false): MatchAttacker[] {
-  return unitGroups(list, f, combine).map((g) => ({
-    uid: g.units[0]!.uid,
-    label: g.label,
-    copies: g.units.length,
-    ...attackerWeapons(g.units[0]!.members),
-  }));
+export function listAttackers(list: ArmyList, f: FactionIndex, combine = false, detachmentRules = true): MatchAttacker[] {
+  const bonuses = detachmentRules ? listAttackBonuses(list, f) : [];
+  return unitGroups(list, f, combine).map((g) => {
+    const members = g.units[0]!.members;
+    return {
+      uid: g.units[0]!.uid,
+      label: g.label,
+      copies: g.units.length,
+      ...attackerWeapons(members),
+      keywords: new Set(members.flatMap((m) => [...lowerKeywords(m.ds)])),
+      bonuses,
+    };
+  });
+}
+
+/** One attacker against one target: the weapons it uses and the situation, with detachment bonuses. */
+export function pairing(att: MatchAttacker, target: Target, sit: Situation): { weapons: Weapon[]; sit: Situation; bonuses: AttackBonus[] } {
+  const apply = bonusesFor(att.bonuses ?? [], att.keywords ?? new Set(), sit.phase, target);
+  const b = applyAttackBonuses(att.weapons, sit, apply);
+  return { weapons: chooseWeapons(b.weapons, sit.phase, target, b.sit), sit: b.sit, bonuses: apply };
 }
 
 export function matchJobs(attackers: MatchAttacker[], targets: MatchTarget[], sit: Situation): MatchJob[] {
   const jobs: MatchJob[] = [];
   attackers.forEach((att, a) =>
-    targets.forEach((tg, t) => jobs.push({ a, t, weapons: chooseWeapons(att.weapons, sit.phase, tg.target, sit), target: tg.target, sit })),
+    targets.forEach((tg, t) => {
+      const p = pairing(att, tg.target, sit);
+      jobs.push({ a, t, weapons: p.weapons, target: tg.target, sit: p.sit });
+    }),
   );
   return jobs;
 }

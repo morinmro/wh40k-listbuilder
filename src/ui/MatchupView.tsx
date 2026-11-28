@@ -6,10 +6,11 @@ import { loadFactionIndex } from '../data/load.ts';
 import { listPoints } from '../model/points.ts';
 import { DEFAULT_SITUATION, type Situation } from '../combat/engine.ts';
 import {
-  MATCH_TRIALS, armySummary, chooseWeapons, listAttackers, listTargets, matchJobs, pointsRemoved, woundShare,
+  MATCH_TRIALS, armySummary, listAttackers, pairing, listTargets, matchJobs, pointsRemoved, woundShare,
   type MatchCell, type MatchTarget, type Phase,
 } from '../combat/matchup.ts';
 import { grantText } from '../combat/units.ts';
+import { bonusText } from '../combat/detachment.ts';
 import { useSaved } from './useSaved.ts';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 
@@ -45,6 +46,7 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   const [cover, setCover] = useField('cover', false);
   const [charged, setCharged] = useField('charged', false);
   const [combine, setCombine] = useField('combine', true);
+  const [detRules, setDetRules] = useField('detachmentRules', true);
   /** False: this list attacks the opponent. True: the opponent attacks this list. */
   const [swapped, setSwapped] = useField('swapped', false);
   const [metric, setMetric] = useField<Metric>('metric', 'wounds', (v) => v === 'wounds' || v === 'models' || v === 'destroy');
@@ -65,8 +67,8 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   }, [opponent?.factionId]);
 
   const attackers = useMemo(
-    () => (swapped ? (opponent && oppF ? listAttackers(opponent, oppF, combine) : []) : listAttackers(list, f, combine)),
-    [swapped, list, f, opponent, oppF, combine],
+    () => (swapped ? (opponent && oppF ? listAttackers(opponent, oppF, combine, detRules) : []) : listAttackers(list, f, combine, detRules)),
+    [swapped, list, f, opponent, oppF, combine, detRules],
   );
   const targets = useMemo(
     () => (swapped ? listTargets(list, f, combine) : opponent && oppF ? listTargets(opponent, oppF, combine) : []),
@@ -139,7 +141,10 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   const sel = selected && cell(selected.a, selected.t);
   const selAtt = selected ? attackers[selected.a] : undefined;
   const selTg = selected ? targets[selected.t] : undefined;
-  const selWeapons = selAtt && selTg ? chooseWeapons(selAtt.weapons, phase, selTg.target, sit) : [];
+  const selPair = selAtt && selTg ? pairing(selAtt, selTg.target, sit) : null;
+  const selWeapons = selPair?.weapons ?? [];
+  /** Detachment attack bonuses the attacking list has (whichever units they apply to). */
+  const sideBonuses = attackers[0]?.bonuses ?? [];
   const selGrants = (selAtt?.grants ?? []).filter((g) => !g.kind || g.kind === (phase === 'fight' ? 'Melee' : 'Ranged'));
   const phaseWord = phase === 'fight' ? 'melee' : 'ranged';
 
@@ -191,15 +196,22 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
                 <Check label="Charged this turn" v={charged} set={setCharged} />
               )}
               <Check label="Combine identical units" v={combine} set={setCombine} />
+              <Check label="Detachment rules" v={detRules} set={setDetRules} />
             </div>
           </div>
+          {detRules && sideBonuses.length > 0 && (
+            <ul className="matchup-bonuses muted small">
+              {sideBonuses.map((b, i) => <li key={i}>{bonusText(b)}</li>)}
+            </ul>
+          )}
           <p className="muted small">
             Every unit of <b>{attSide.name}</b>{sideText(attSide)} attacks every unit of <b>{defSide.name}</b>{sideText(defSide)}, {MATCH_TRIALS.toLocaleString()} simulated
             attacks each. Shooting uses every ranged weapon (pistols only on models with no other gun) in its best mode for each
             target; in the Fight phase each model uses its best melee weapon for the target. Everything is assumed in range and
-            visible. Weapons get the abilities their unit's or Leaders' abilities give them (e.g. Sustained Hits from a Leader).
-            Targets get the invulnerable saves, Save, Wounds and Feel No Pain their wargear gives (e.g. storm shields); other
-            unit abilities, detachment rules, stratagems and conditional effects aren't included.
+            visible. Weapons get the abilities their unit's or Leaders' abilities give them (e.g. Sustained Hits from a Leader),
+            and <b>Detachment rules</b> adds the attacking army's detachment bonuses that always apply (listed above when there
+            are any). Targets get the invulnerable saves, Save, Wounds and Feel No Pain their wargear gives (e.g. storm shields);
+            other unit abilities, detachment rules, stratagems and conditional effects aren't included.
           </p>
         </section>
 
@@ -292,6 +304,7 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
                       </div>
                       <p className="small"><span className="muted">Weapons: </span>{selWeapons.map((w) => `${w.count}× ${w.name}`).join(', ')}</p>
                       {selGrants.map((g, i) => <p key={i} className="small muted">{grantText(g)}</p>)}
+                      {selPair?.bonuses.map((b, i) => <p key={`b${i}`} className="small muted">{bonusText(b)}</p>)}
                     </>
                   )}
                 </div>

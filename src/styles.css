@@ -535,6 +535,7 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
 
 /* ---- Home: lists header ---- */
 .lists-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.matchup-bonuses { margin: 6px 0 0; padding-left: 18px; }
 .army-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 12px; }
 .import-text { display: grid; gap: 8px; margin: 8px 0 12px; }
 .import-text textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 0.85rem; resize: vertical; }
