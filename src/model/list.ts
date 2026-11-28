@@ -36,6 +36,10 @@ export interface ArmyList {
   detachmentIds: string[];
   /** The army's single force disposition. */
   disposition: string | null;
+  /** Who made the list (optional). */
+  author?: string | null;
+  /** The event it's for (optional). */
+  event?: string | null;
   units: ListUnit[];
   createdAt: string;
   updatedAt: string;

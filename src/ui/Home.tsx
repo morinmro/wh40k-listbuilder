@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { backupFilename, backupText, dedupeNames, parseBackup } from '../export/backup.ts';
 import { downloadFile } from '../export/text.ts';
+import { buildImportedList, findFaction, parseListText } from '../export/importText.ts';
 import type { DataIndex } from '../shared/types.ts';
 import { BATTLE_SIZES, battleSize, newId, newList, type ArmyList, type BattleSizePoints } from '../model/list.ts';
 import { FactionIndex } from '../model/faction.ts';
@@ -60,6 +61,27 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
       text: `Imported ${usable.length} list${usable.length === 1 ? '' : 's'}` + (skipped ? `; skipped ${skipped} for factions not in your data` : '') + '.',
     });
   };
+  const [textOpen, setTextOpen] = useState(false);
+  const [pasted, setPasted] = useState('');
+  const [textResult, setTextResult] = useState<{ ok: boolean; text: string; notes: string[]; listId?: string } | null>(null);
+  const importText = async () => {
+    const parsed = parseListText(pasted);
+    const factionId = findFaction(parsed, index);
+    if (!factionId) {
+      setTextResult({ ok: false, text: 'No faction found: one of the lines after the list name should name a faction in your data.', notes: [] });
+      return;
+    }
+    try {
+      const f = await loadFactionIndex(factionId);
+      const { list, notes } = buildImportedList(parsed, f);
+      const [named] = dedupeNames([list], lists);
+      onImport([named!]);
+      setTextResult({ ok: true, text: `Imported "${named!.name}" with ${list.units.length} unit${list.units.length === 1 ? '' : 's'}.`, notes, listId: named!.id });
+      setPasted('');
+    } catch (e) {
+      setTextResult({ ok: false, text: `Couldn't load the faction's data: ${(e as Error).message}`, notes: [] });
+    }
+  };
   const factions = index.factions.filter((f) => f.datasheetCount > 0);
   const totals = useListPoints(lists);
   const [name, setName] = useState('');
@@ -113,6 +135,7 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
         <div className="lists-head">
           <h2>Your lists</h2>
           <span className="row-actions">
+            <button className="ghost" aria-expanded={textOpen} onClick={() => setTextOpen((o) => !o)}>Import text</button>
             <button className="ghost" onClick={() => fileInput.current?.click()}>Import (.json)</button>
             <button className="ghost" disabled={!lists.length} onClick={() => downloadFile(backupFilename(lists), backupText(lists), 'application/json')}>Back up all</button>
           </span>
@@ -129,6 +152,38 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
           />
         </div>
         {importMsg && <p className={importMsg.ok ? 'good small' : 'bad small'}>{importMsg.text}</p>}
+        {textOpen && (
+          <div className="import-text">
+            <label className="field">
+              Paste a list in the official app's text format
+              <textarea
+                value={pasted}
+                rows={10}
+                spellCheck={false}
+                placeholder={'My list (2,000 Points)\nFaction\nDetachment (1 Detachment Point)\n...'}
+                onChange={(e) => setPasted(e.target.value)}
+              />
+            </label>
+            <span className="row-actions">
+              <button className="primary" disabled={!pasted.trim()} onClick={() => void importText()}>Import</button>
+              <button className="ghost" onClick={() => { setTextOpen(false); setTextResult(null); }}>Close</button>
+            </span>
+          </div>
+        )}
+        {textResult && (
+          <div className="import-result small">
+            <p className={textResult.ok ? 'good' : 'bad'}>
+              {textResult.text}{' '}
+              {textResult.listId && <button className="link" onClick={() => onOpen(textResult.listId!)}>Open it</button>}
+            </p>
+            {textResult.ok && (textResult.notes.length ? (
+              <>
+                <p className="muted">Check these:</p>
+                <ul>{textResult.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+              </>
+            ) : <p className="muted">Everything matched the text, including points.</p>)}
+          </div>
+        )}
         {lists.length === 0 ? (
           <p className="muted">No lists yet. They're saved in this browser.</p>
         ) : (
@@ -146,7 +201,9 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
                   );
                 })()}
                 <span className="muted small">
-                  {factionName(l.factionId)} · {battleSize(l.battleSize).name} · {l.units.length} units · edited {new Date(l.updatedAt).toLocaleString()}
+                  {factionName(l.factionId)} · {battleSize(l.battleSize).name} · {l.units.length} units
+                  {l.author && <> · by {l.author}</>}
+                  {l.event && <> · {l.event}</>} · edited {new Date(l.updatedAt).toLocaleString()}
                 </span>
                 <span className="row-actions">
                   <button className="ghost" onClick={() => onDuplicate({ ...structuredClone(l), id: newId(), name: `${l.name} (copy)`, updatedAt: new Date().toISOString() })}>Duplicate</button>

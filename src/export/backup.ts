@@ -65,6 +65,8 @@ function readList(v: unknown): ArmyList | null {
     chapter: strOrNull(v.chapter),
     detachmentIds: Array.isArray(v.detachmentIds) ? v.detachmentIds.filter((d): d is string => typeof d === 'string') : [],
     disposition: strOrNull(v.disposition),
+    author: strOrNull(v.author),
+    event: strOrNull(v.event),
     // Drop attachments to units that didn't survive the import.
     units: units.map((u) => (u.attachedToUid && !uids.has(u.attachedToUid) ? { ...u, attachedToUid: null } : u)),
     createdAt: str(v.createdAt, now),

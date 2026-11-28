@@ -85,6 +85,14 @@ describe('backups', () => {
     expect(copy!.units).toEqual(original.units);
     expect(copy!.name).toBe('Armour');
   });
+  it('keep the optional author and event', () => {
+    const parsed = parseBackup(backupText([{ ...list([u('a')]), author: 'Sam', event: 'Club Night' }]));
+    if ('error' in parsed) throw new Error(parsed.error);
+    expect([parsed.lists[0]!.author, parsed.lists[0]!.event]).toEqual(['Sam', 'Club Night']);
+    const old = parseBackup(JSON.stringify(list([u('a')])));
+    if ('error' in old) throw new Error(old.error);
+    expect([old.lists[0]!.author, old.lists[0]!.event]).toEqual([null, null]);
+  });
   it('accept a bare list or an array, and reject junk', () => {
     expect('lists' in parseBackup(JSON.stringify(list([u('a')])))).toBe(true);
     expect('lists' in parseBackup(JSON.stringify([list([u('a')])]))).toBe(true);

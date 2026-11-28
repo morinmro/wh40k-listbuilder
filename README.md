@@ -55,6 +55,17 @@ The **Export** menu in the builder offers:
 - **Save backup (.json)**: re-import it from the home page (**Import (.json)**),
   which always adds new lists and never overwrites. **Back up all** saves every list.
 
+**Import text** on the home page reads a list in the official app's text format (as
+exported by that app, this one, or other builders that use it) and adds it as a new list:
+faction, chapter, detachments, force disposition, battle size, units and their sizes,
+Leaders and who they're attached to, Warlord, enhancements and upgrades. Wargear choices
+are worked out from the listed gear. Anything that doesn't match your data, including
+points that differ, is listed after the import.
+
+Each list can have an optional **Author** and **Event** (in the Army panel). They show on the
+home page and the printed roster and are kept in backups; the .txt export leaves them out, as
+the official format has no place for them.
+
 Lists live in this browser's storage, so keep a backup before clearing browser data.
 
 ## Themes and mottos
@@ -147,6 +158,7 @@ tests/            Unit tests
 - [x] Add units: size, points tiers, enhancements/upgrades, leaders, warlord
 - [x] List validation (flags problems, doesn't block)
 - [x] Plain-text export (.txt) in the official app's format
+- [x] Plain-text import in the same format, with wargear choices worked out from the listed gear
 - [x] Rules reference in the builder (datasheets, detachment rules, enhancements, stratagems)
 - [x] Wargear options with legality checks and per-item wargear costs
 - [x] Allies: Assigned Agents, Freeblades, Dreadblades and Daemonic Pact, with their limits
@@ -158,7 +170,7 @@ tests/            Unit tests
 - [x] List vs List: army-wide summary, swapping attacker and defender, saves from wargear
 - [x] Combat calculator and List vs List: weapon abilities given by unit, Leader and wargear abilities
 - [ ] Combat calculator: read other unit abilities (e.g. hit roll modifiers and re-rolls from Leaders), enhancements and detachment rules automatically; attacker from any faction; launch it from a unit in the roster
-- [ ] Verify the Space Marine chapter rules: choosing a chapter hides and flags other chapters' units; without a chapter, mixing chapters is flagged; a chapter detachment needs its chapter. Saga of the Beastslayer, Blade of Ultramar, Medusa's Wrath and Shadowmark Talon name no chapter in their rules, so they are open to any chapter
+- [ ] Verify the Space Marine chapter rules: choosing a chapter hides and flags other chapters' units; without a chapter, mixing chapters is flagged; a chapter detachment needs its chapter. Saga of the Beastslayer, Blade of Ultramar, Medusa's Wrath and Shadowmark Talon name no chapter in their rules, so they are open to any chapter. Detachments whose rules let you include another chapter's units (Deathwatch Support) are open to any chapter, and checks apply their points cap and Warlord limit
 - Later: data-change warnings for saved lists, more export formats, saved list versions, list comparison, collection tracking
 
 ## License

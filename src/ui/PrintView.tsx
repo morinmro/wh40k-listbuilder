@@ -48,6 +48,13 @@ export function PrintView({ list, f, onClose }: { list: ArmyList; f: FactionInde
       <article className="print-sheet">
         <header className="ps-head">
           <h1>{list.name}</h1>
+          {(list.author || list.event) && (
+            <p>
+              {list.author && <>By <b>{list.author}</b></>}
+              {list.author && list.event && ' · '}
+              {list.event && <>Event: <b>{list.event}</b></>}
+            </p>
+          )}
           <p>
             <b>{f.data.name}</b>
             {list.chapter && <> · {list.chapter}</>}

@@ -1,3 +1,4 @@
+import { chapterAllies, detachmentChapter } from '../model/chapters.ts';
 import type { FactionIndex } from '../model/faction.ts';
 import { BATTLE_SIZES, battleSize, DP_HARD_CAP, type ArmyList, type BattleSizePoints } from '../model/list.ts';
 import { useState } from 'react';
@@ -35,6 +36,8 @@ export function ArmySetup({ list, f, onChange }: Props) {
       <section className="card">
         {header}
         <dl className="summary">
+          {list.author && (<><dt>Author</dt><dd>{list.author}</dd></>)}
+          {list.event && (<><dt>Event</dt><dd>{list.event}</dd></>)}
           <dt>Battle size</dt>
           <dd>{size.name} ({size.points} pts)</dd>
           {f.chapters.length > 0 && (<><dt>Chapter</dt><dd>{list.chapter ?? 'None'}</dd></>)}
@@ -50,6 +53,16 @@ export function ArmySetup({ list, f, onChange }: Props) {
   return (
     <section className="card">
       {header}
+      <div className="army-meta">
+        <label className="field">
+          <span>Author <span className="muted small">(optional)</span></span>
+          <input value={list.author ?? ''} placeholder="Your name" onChange={(e) => onChange((l) => ({ ...l, author: e.target.value || null }))} />
+        </label>
+        <label className="field">
+          <span>Event <span className="muted small">(optional)</span></span>
+          <input value={list.event ?? ''} placeholder="Tournament or game night" onChange={(e) => onChange((l) => ({ ...l, event: e.target.value || null }))} />
+        </label>
+      </div>
       <label className="field">
         Battle size
         <select value={list.battleSize} onChange={(e) => onChange((l) => ({ ...l, battleSize: Number(e.target.value) as BattleSizePoints }))}>
@@ -77,7 +90,9 @@ export function ArmySetup({ list, f, onChange }: Props) {
         {f.matchedPlayDetachments.map((d) => {
           const on = list.detachmentIds.includes(d.id);
           const cost = detachmentDp(d, list.chapter);
-          const otherChapter = !!d.chapter && !!list.chapter && d.chapter !== list.chapter;
+          const dc = detachmentChapter(d, f.chapters);
+          const allies = chapterAllies(d, f.chapters);
+          const otherChapter = !!dc && !!list.chapter && dc !== list.chapter;
           return (
             <li key={d.id} className={`${on ? 'on' : ''} ${otherChapter ? 'other-chapter' : ''}`}>
               <label>
@@ -87,7 +102,8 @@ export function ArmySetup({ list, f, onChange }: Props) {
               </label>
               <div className="muted small det-disp">
                 {d.dispositions.join(' / ')}
-                {d.chapter && <span className="det-chapter"> · {d.chapter} only</span>}
+                {dc && <span className="det-chapter"> · {dc} only</span>}
+                {allies && <span className="det-chapter"> · adds {allies.chapter} units{allies.maxPoints != null ? ` (up to ${allies.maxPoints} pts)` : ''}</span>}
               </div>
               {on && d.rules.length > 0 && (
                 <details className="det-rules">

@@ -6,6 +6,7 @@ import {
 } from './allies.ts';
 import { battleSize, DP_HARD_CAP } from './list.ts';
 import { datasheetChapter, type FactionIndex } from './faction.ts';
+import { detachmentChapter, listChapterAllies } from './chapters.ts';
 import { listPoints, unitPoints, sizeChoices } from './points.ts';
 import { unitLoadout } from './wargear.ts';
 import { inactiveBattleline, listCopyLimit, listGrants, titleCase, unitKeywords } from './keywords.ts';
@@ -45,13 +46,14 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
   if (dets.length === 0) add('error', 'no-detachment', 'Choose at least one detachment.');
   for (const d of dets) if (d.isBoardingActions) add('error', 'boarding-actions', `${d.name} is a Boarding Actions detachment, not matched play.`);
   for (const d of dets) {
-    if (!d.chapter || d.chapter === list.chapter) continue;
+    const dc = detachmentChapter(d, f.chapters);
+    if (!dc || dc === list.chapter) continue;
     add(
       'error',
       'chapter-detachment',
       list.chapter
-        ? `${d.name} is a ${d.chapter} detachment, but this army is ${list.chapter}.`
-        : `${d.name} is a ${d.chapter} detachment: choose ${d.chapter} as your chapter.`,
+        ? `${d.name} is a ${dc} detachment, but this army is ${list.chapter}.`
+        : `${d.name} is a ${dc} detachment: choose ${dc} as your chapter.`,
     );
   }
   if (dp > DP_HARD_CAP) {
@@ -99,6 +101,9 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
     const ds = f.datasheets.get(dsId);
     return ds ? datasheetChapter(ds, f.chapters) : null;
   };
+  // Other chapters a detachment lets the army include (e.g. Deathwatch units in any chapter's army).
+  const chapterAllies = listChapterAllies(list, f);
+  const allyChapter = (c: string | null) => !!c && chapterAllies.some((a) => a.chapter === c);
   for (const u of list.units) {
     const ds = f.datasheets.get(u.datasheetId);
     if (!ds) {
@@ -113,7 +118,7 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
 
     if (f.chapters.length) {
       const c = chapterOf(u.datasheetId);
-      if (c && list.chapter && c !== list.chapter) add('error', 'wrong-chapter', `${ds.name} is ${c}, but this army is ${list.chapter}.`, u.uid);
+      if (c && list.chapter && c !== list.chapter && !allyChapter(c)) add('error', 'wrong-chapter', `${ds.name} is ${c}, but this army is ${list.chapter}.`, u.uid);
     }
 
     // Enhancements
@@ -163,8 +168,18 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
 
   // Chapter mixing when no chapter is chosen
   if (f.chapters.length && !list.chapter) {
-    const used = new Set(list.units.map((u) => chapterOf(u.datasheetId)).filter((c): c is string => !!c));
+    const used = new Set(list.units.map((u) => chapterOf(u.datasheetId)).filter((c): c is string => !!c && !allyChapter(c)));
     if (used.size > 1) add('error', 'mixed-chapters', `Units from several chapters (${[...used].join(', ')}). Choose one chapter.`);
+  }
+
+  for (const a of chapterAllies) {
+    const units = list.units.filter((u) => chapterOf(u.datasheetId) === a.chapter);
+    const total = units.reduce((s, u) => s + unitPoints(list, u, f).total, 0);
+    if (a.maxPoints != null && total > a.maxPoints)
+      add('error', 'chapter-allies-points', `${a.detachment}: ${a.chapter} units cost ${total} pts together; at most ${a.maxPoints}.`);
+    if (a.noWarlord)
+      for (const u of units)
+        if (u.isWarlord) add('error', 'chapter-allies-warlord', `${a.detachment}: a ${a.chapter} model can't be your Warlord.`, u.uid);
   }
 
   // ----- Allies -----

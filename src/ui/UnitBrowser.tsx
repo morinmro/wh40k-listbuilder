@@ -1,3 +1,4 @@
+import { listChapterAllies } from '../model/chapters.ts';
 import { useMemo, useState } from 'react';
 import type { Datasheet } from '../shared/types.ts';
 import { datasheetChapter, type FactionIndex } from '../model/faction.ts';
@@ -45,6 +46,7 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
   // Detachment rules can make units Battleline (grants the player picks units for don't count here).
   const grants = useMemo(() => listGrants(list, f), [list, f]);
 
+  const allyChapters = useMemo(() => listChapterAllies(list, f).map((a) => a.chapter), [list, f]);
   const q = query.trim().toLowerCase();
   const matches = (d: Datasheet) => (showLegends || !d.isLegends) && (!q || d.name.toLowerCase().includes(q) || d.keywords.some((k) => k.keyword.toLowerCase() === q));
   const visible = f.data.datasheets
@@ -52,7 +54,7 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
     .filter((d) => {
       if (!list.chapter) return true;
       const c = datasheetChapter(d, f.chapters);
-      return !c || c === list.chapter;
+      return !c || c === list.chapter || allyChapters.includes(c);
     })
     .filter((d) => !q || d.name.toLowerCase().includes(q) || d.keywords.some((k) => k.keyword.toLowerCase() === q))
     .sort((a, b) => a.name.localeCompare(b.name));
