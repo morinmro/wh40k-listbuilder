@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { backupFilename, backupText, dedupeNames, parseBackup } from '../export/backup.ts';
 import { downloadFile } from '../export/text.ts';
 import { buildImportedList, findFaction, parseListText } from '../export/importText.ts';
+import { LIST_PAGE_ROUTE, listPageUrl, parseListPage } from '../export/importLink.ts';
 import type { DataIndex } from '../shared/types.ts';
 import { BATTLE_SIZES, battleSize, newId, newList, type ArmyList, type BattleSizePoints } from '../model/list.ts';
 import { FactionIndex } from '../model/faction.ts';
@@ -64,22 +65,63 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
   const [textOpen, setTextOpen] = useState(false);
   const [pasted, setPasted] = useState('');
   const [textResult, setTextResult] = useState<{ ok: boolean; text: string; notes: string[]; listId?: string } | null>(null);
-  const importText = async () => {
-    const parsed = parseListText(pasted);
+  /** Import list text; true when a list was added. */
+  const importText = async (text: string, extra: { author?: string | null; event?: string | null } = {}) => {
+    const parsed = parseListText(text);
     const factionId = findFaction(parsed, index);
     if (!factionId) {
       setTextResult({ ok: false, text: 'No faction found: one of the lines after the list name should name a faction in your data.', notes: [] });
-      return;
+      return false;
     }
     try {
       const f = await loadFactionIndex(factionId);
       const { list, notes } = buildImportedList(parsed, f);
-      const [named] = dedupeNames([list], lists);
+      const [named] = dedupeNames([{ ...list, author: extra.author ?? null, event: extra.event ?? null }], lists);
       onImport([named!]);
-      setTextResult({ ok: true, text: `Imported "${named!.name}" with ${list.units.length} unit${list.units.length === 1 ? '' : 's'}.`, notes, listId: named!.id });
-      setPasted('');
+      const by = [extra.author && `by ${extra.author}`, extra.event].filter(Boolean).join(', ');
+      setTextResult({
+        ok: true,
+        text: `Imported "${named!.name}"${by ? ` (${by})` : ''} with ${list.units.length} unit${list.units.length === 1 ? '' : 's'}.`,
+        notes,
+        listId: named!.id,
+      });
+      return true;
     } catch (e) {
       setTextResult({ ok: false, text: `Couldn't load the faction's data: ${(e as Error).message}`, notes: [] });
+      return false;
+    }
+  };
+  const [link, setLink] = useState('');
+  const [fetching, setFetching] = useState(false);
+  const importLink = async () => {
+    const url = listPageUrl(link);
+    if (!url) {
+      setTextResult({ ok: false, text: 'That isn’t a listhammer.info list link (https://listhammer.info/list/…).', notes: [] });
+      return;
+    }
+    setFetching(true);
+    setTextResult(null);
+    try {
+      const r = await fetch(`${LIST_PAGE_ROUTE}?url=${encodeURIComponent(url)}`);
+      const body = await r.text();
+      if (!r.ok) {
+        setTextResult({
+          ok: false,
+          text: r.status === 404 ? 'Link import needs the app running with npm run dev.' : `Couldn't fetch the list: ${body}`,
+          notes: [],
+        });
+        return;
+      }
+      const page = parseListPage(body);
+      if (!page) {
+        setTextResult({ ok: false, text: 'No list found on that page. Use its Copy list button and paste the text below instead.', notes: [] });
+        return;
+      }
+      if (await importText(page.text, page)) setLink('');
+    } catch (e) {
+      setTextResult({ ok: false, text: `Couldn't fetch the list: ${(e as Error).message}`, notes: [] });
+    } finally {
+      setFetching(false);
     }
   };
   const factions = index.factions.filter((f) => f.datasheetCount > 0);
@@ -135,7 +177,7 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
         <div className="lists-head">
           <h2>Your lists</h2>
           <span className="row-actions">
-            <button className="ghost" aria-expanded={textOpen} onClick={() => setTextOpen((o) => !o)}>Import text</button>
+            <button className="ghost" aria-expanded={textOpen} onClick={() => setTextOpen((o) => !o)}>Import text or link</button>
             <button className="ghost" onClick={() => fileInput.current?.click()}>Import (.json)</button>
             <button className="ghost" disabled={!lists.length} onClick={() => downloadFile(backupFilename(lists), backupText(lists), 'application/json')}>Back up all</button>
           </span>
@@ -154,8 +196,22 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
         {importMsg && <p className={importMsg.ok ? 'good small' : 'bad small'}>{importMsg.text}</p>}
         {textOpen && (
           <div className="import-text">
+            <form
+              className="import-link"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void importLink();
+              }}
+            >
+              <label className="field">
+                Link to a list on listhammer.info
+                <input type="url" value={link} placeholder="https://listhammer.info/list/…" onChange={(e) => setLink(e.target.value)} />
+              </label>
+              <button type="submit" className="primary" disabled={!link.trim() || fetching}>{fetching ? 'Fetching…' : 'Import link'}</button>
+            </form>
+            <p className="muted small">The app fetches just that page, when you click. Author and Event are filled in from it.</p>
             <label className="field">
-              Paste a list in the official app's text format
+              Or paste a list in the official app's text format
               <textarea
                 value={pasted}
                 rows={10}
@@ -165,7 +221,7 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
               />
             </label>
             <span className="row-actions">
-              <button className="primary" disabled={!pasted.trim()} onClick={() => void importText()}>Import</button>
+              <button className="primary" disabled={!pasted.trim()} onClick={() => void importText(pasted).then((ok) => ok && setPasted(''))}>Import</button>
               <button className="ghost" onClick={() => { setTextOpen(false); setTextResult(null); }}>Close</button>
             </span>
           </div>

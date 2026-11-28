@@ -65,6 +65,8 @@ export function unitGroups(list: ArmyList, f: FactionIndex, combine: boolean): U
 /** A unit of the defending list (with any attached Leaders) as a target; or identical units. */
 export interface MatchTarget {
   uid: string;
+  /** Every unit this entry stands for (its first is `uid`). */
+  uids?: string[];
   label: string;
   /** How many identical units this entry stands for. */
   copies: number;
@@ -86,6 +88,7 @@ export function listTargets(list: ArmyList, f: FactionIndex, combine = false): M
     const pointsEach = grp.units.map((u) => u.members.reduce((s, m) => s + unitPoints(list, m.unit, f).total, 0));
     return {
       uid: a.uid,
+      uids: grp.units.map((u) => u.uid),
       label: grp.label,
       copies: grp.units.length,
       target,
@@ -175,6 +178,71 @@ export interface MatchJob {
   weapons: Weapon[];
   target: Target;
   sit: Situation;
+  /** Same key, same result: lets unchanged pairings reuse earlier results. */
+  key: string;
+}
+
+// ------------------------------------------------------------------ per-unit options
+
+/** Settings for one attacking unit, on top of the page's (booleans replace, modifiers add). */
+export type AttackerOptions = Partial<
+  Pick<
+    Situation,
+    | 'halfRange' | 'stationary' | 'charged' | 'skillMod' | 'hitMod' | 'woundMod' | 'attacksMod' | 'strengthMod' | 'apMod'
+    | 'damageMod' | 'rerollHits' | 'rerollWounds' | 'critHitOn' | 'lethalHits' | 'sustainedHits' | 'devastatingWounds'
+  >
+>;
+
+/** Settings for one target unit: what happens to attacks against it. */
+export interface DefenderOptions {
+  cover?: boolean;
+  /** e.g. -1: "subtract 1 from the Hit roll" for attacks against it. */
+  hitMod?: number;
+  woundMod?: number;
+  /** +1 worsens the attacks' AP (AP-2 becomes AP-1). */
+  apMod?: number;
+  /** -1: "subtract 1 from the Damage characteristic". */
+  damageMod?: number;
+  /** +1 improves its save rolls. */
+  saveMod?: number;
+  invuln?: number | null;
+  fnp?: number | null;
+}
+
+const ADDED = ['skillMod', 'hitMod', 'woundMod', 'attacksMod', 'strengthMod', 'apMod', 'damageMod', 'saveMod'] as const;
+
+/**
+ * The situation for one pairing: the page's settings, then the attacker's (booleans and
+ * choices replace, modifiers add), then the target's. The engine caps the Hit and Wound
+ * roll modifiers after everything is added.
+ */
+export function pairSituation(sit: Situation, a: AttackerOptions = {}, d: DefenderOptions = {}): Situation {
+  const out: Situation = { ...sit };
+  for (const [k, v] of Object.entries(a)) if (v !== undefined && !(ADDED as readonly string[]).includes(k)) (out as unknown as Record<string, unknown>)[k] = v;
+  for (const k of ADDED) out[k] = sit[k] + ((a as Record<string, number | undefined>)[k] ?? 0) + ((d as Record<string, number | undefined>)[k] ?? 0);
+  if (d.cover !== undefined) out.cover = d.cover;
+  return out;
+}
+
+/** The target with invulnerable save and Feel No Pain overrides (the better value wins). */
+export function defendedTarget(t: Target, d: DefenderOptions = {}): Target {
+  if (d.invuln == null && d.fnp == null) return t;
+  return {
+    ...t,
+    groups: t.groups.map((g) => ({
+      ...g,
+      invuln: d.invuln != null && (g.invuln == null || d.invuln < g.invuln) ? d.invuln : g.invuln,
+      fnp: d.fnp != null && (g.fnp == null || d.fnp < g.fnp) ? d.fnp : g.fnp,
+    })),
+  };
+}
+
+/** Options for a phase, by unit uid. */
+export type OptionsByUnit<T> = Record<string, T>;
+
+/** Options set on any of the units an entry stands for (combined entries share them). */
+export function entryOptions<T extends object>(opts: OptionsByUnit<T>, uid: string, uids?: string[]): T {
+  return opts[uid] ?? (uids ?? []).map((u) => opts[u]).find(Boolean) ?? ({} as T);
 }
 
 export interface MatchAttacker {
@@ -189,6 +257,8 @@ export interface MatchAttacker {
   keywords?: Set<string>;
   /** Attack bonuses from its army's detachment rules (applied per target in `pairing`). */
   bonuses?: AttackBonus[];
+  /** Every unit this entry stands for (its first is `uid`). */
+  uids?: string[];
 }
 
 export function listAttackers(list: ArmyList, f: FactionIndex, combine = false, detachmentRules = true): MatchAttacker[] {
@@ -197,6 +267,7 @@ export function listAttackers(list: ArmyList, f: FactionIndex, combine = false, 
     const members = g.units[0]!.members;
     return {
       uid: g.units[0]!.uid,
+      uids: g.units.map((u) => u.uid),
       label: g.label,
       copies: g.units.length,
       ...attackerWeapons(members),
@@ -213,12 +284,34 @@ export function pairing(att: MatchAttacker, target: Target, sit: Situation): { w
   return { weapons: chooseWeapons(b.weapons, sit.phase, target, b.sit), sit: b.sit, bonuses: apply };
 }
 
-export function matchJobs(attackers: MatchAttacker[], targets: MatchTarget[], sit: Situation): MatchJob[] {
+/** One pairing with both units' options applied. */
+export function optionedPairing(
+  att: MatchAttacker,
+  tg: MatchTarget,
+  sit: Situation,
+  attOpts: OptionsByUnit<AttackerOptions> = {},
+  defOpts: OptionsByUnit<DefenderOptions> = {},
+) {
+  const d = entryOptions(defOpts, tg.uid, tg.uids);
+  const target = defendedTarget(tg.target, d);
+  return { ...pairing(att, target, pairSituation(sit, entryOptions(attOpts, att.uid, att.uids), d)), target };
+}
+
+const jobKey = (weapons: Weapon[], target: Target, sit: Situation) =>
+  JSON.stringify([weapons, target.groups, [...target.keywords].sort(), sit]);
+
+export function matchJobs(
+  attackers: MatchAttacker[],
+  targets: MatchTarget[],
+  sit: Situation,
+  attOpts: OptionsByUnit<AttackerOptions> = {},
+  defOpts: OptionsByUnit<DefenderOptions> = {},
+): MatchJob[] {
   const jobs: MatchJob[] = [];
   attackers.forEach((att, a) =>
     targets.forEach((tg, t) => {
-      const p = pairing(att, tg.target, sit);
-      jobs.push({ a, t, weapons: p.weapons, target: tg.target, sit: p.sit });
+      const p = optionedPairing(att, tg, sit, attOpts, defOpts);
+      jobs.push({ a, t, weapons: p.weapons, target: p.target, sit: p.sit, key: jobKey(p.weapons, p.target, p.sit) });
     }),
   );
   return jobs;

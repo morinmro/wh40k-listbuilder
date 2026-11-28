@@ -3,7 +3,7 @@ import type { Datasheet, FactionData, ModelProfile, WeaponProfile } from '../src
 import { FactionIndex } from '../src/model/faction.ts';
 import { newList, type ArmyList, type ListUnit } from '../src/model/list.ts';
 import { situation, type Target } from '../src/combat/engine.ts';
-import { armySummary, chooseWeapons, expectedDamage, listAttackers, listTargets, matchJobs, pairing, runJob, type MatchCell, type MatchTarget } from '../src/combat/matchup.ts';
+import { armySummary, chooseWeapons, defendedTarget, entryOptions, expectedDamage, listAttackers, listTargets, matchJobs, pairSituation, pairing, runJob, type MatchCell, type MatchTarget } from '../src/combat/matchup.ts';
 import { applyAttackBonuses, bonusesFor, parseAttackBonuses } from '../src/combat/detachment.ts';
 import { listUnitTarget, parseWargearDefence, parseWeaponGrants, toWeapon, unitGrants, withGrants, type AttackerWeapon } from '../src/combat/units.ts';
 
@@ -285,5 +285,43 @@ describe('detachment attack bonuses', () => {
     const boosted = pairing({ ...att, bonuses: all }, tgt(4, 4), situation());
     expect(boosted.bonuses).toHaveLength(2);
     expect(expectedDamage(boosted.weapons[0]!, tgt(4, 4), boosted.sit)).toBeGreaterThan(expectedDamage(plain.weapons[0]!, tgt(4, 4), plain.sit));
+  });
+});
+
+describe('per-unit options', () => {
+  it('replaces the page settings with the attacker’s, and adds up modifiers from both sides', () => {
+    const page = situation({ halfRange: false, cover: true, hitMod: 0 });
+    const s = pairSituation(page, { halfRange: true, hitMod: 1, rerollHits: 'ones', apMod: -1 }, { hitMod: -1, apMod: 1, cover: false, damageMod: -1 });
+    expect([s.halfRange, s.hitMod, s.rerollHits, s.apMod, s.cover, s.damageMod]).toEqual([true, 0, 'ones', 0, false, -1]);
+    // Nothing set: the page's settings.
+    expect(pairSituation(page)).toEqual(page);
+  });
+
+  it('gives the target better invulnerable saves and Feel No Pain only', () => {
+    const t: Target = { name: 'T', keywords: new Set(), groups: [
+      { name: 'A', count: 5, toughness: 4, wounds: 1, save: 3, invuln: 4, fnp: null, isCharacter: false, isBodyguard: true },
+      { name: 'B', count: 1, toughness: 4, wounds: 3, save: 3, invuln: null, fnp: 6, isCharacter: true, isBodyguard: false },
+    ] };
+    expect(defendedTarget(t, { invuln: 5, fnp: 5 }).groups.map((g) => [g.invuln, g.fnp])).toEqual([[4, 5], [5, 5]]);
+    expect(defendedTarget(t)).toBe(t);
+  });
+
+  it('lets combined entries use options set on any of their units', () => {
+    expect(entryOptions({ u2: { hitMod: 1 } }, 'u1', ['u1', 'u2'])).toEqual({ hitMod: 1 });
+    expect(entryOptions({}, 'u1', ['u1'])).toEqual({});
+  });
+
+  it('changes only the pairings a unit is in, so others keep their keys', () => {
+    const ts = listTargets(list, f);
+    const att = [
+      { uid: 'a', label: 'A', copies: 1, weapons: [aw('gun', [prof('Gun')], [['Trooper', 5]])], grants: [] },
+      { uid: 'b', label: 'B', copies: 1, weapons: [aw('gun', [prof('Gun')], [['Trooper', 5]])], grants: [] },
+    ];
+    const before = matchJobs(att, ts, situation()).map((j) => j.key);
+    const after = matchJobs(att, ts, situation(), { a: { hitMod: 1 } }, { [ts[1]!.uid]: { invuln: 4 } });
+    // a×t0, a×t1, b×t0, b×t1: only b×t0 is unchanged.
+    expect(after.map((j, i) => j.key === before[i])).toEqual([false, false, true, false]);
+    expect(after[0]!.sit.hitMod).toBe(1);
+    expect(after[3]!.target.groups.every((g) => g.invuln === 4)).toBe(true);
   });
 });

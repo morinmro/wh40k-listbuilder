@@ -55,12 +55,18 @@ The **Export** menu in the builder offers:
 - **Save backup (.json)**: re-import it from the home page (**Import (.json)**),
   which always adds new lists and never overwrites. **Back up all** saves every list.
 
-**Import text** on the home page reads a list in the official app's text format (as
+**Import text or link** on the home page reads a list in the official app's text format (as
 exported by that app, this one, or other builders that use it) and adds it as a new list:
 faction, chapter, detachments, force disposition, battle size, units and their sizes,
 Leaders and who they're attached to, Warlord, enhancements and upgrades. Wargear choices
 are worked out from the listed gear. Anything that doesn't match your data, including
 points that differ, is listed after the import.
+
+The same panel takes a **link to a list on listhammer.info**: the dev server fetches that one
+page when you click (the site doesn't let other pages read it directly), reads the list from
+it, and fills in **Author** and **Event** from the page (dropping a leading "Warhammer 40,000 -").
+This needs the app running with `npm run dev` (or `npm run preview`); only list page links are
+fetched.
 
 Each list can have an optional **Author** and **Event** (in the Army panel). They show on the
 home page and the printed roster and are kept in backups; the .txt export leaves them out, as
@@ -132,6 +138,14 @@ attacking every unit of another saved list, in the Shooting or Fight phase:
 - **Army summary**: each unit picks a target in turn (the attack removing the most points
   not already removed), giving the expected points of the enemy army removed in one phase.
 - **This list attacks / Opponent attacks** swaps which list attacks.
+- **Per-unit options** (⚙ beside each row and column, for each phase): an attacker can have
+  its own half range, stationary or charged, Lethal Hits, Devastating Wounds, Sustained Hits,
+  re-rolls, critical hits on 5+, and BS/WS, Hit, Wound, Attacks, Strength, AP and Damage
+  modifiers. A target can have cover, modifiers to Hit and Wound rolls against it, to the AP
+  and Damage of attacks against it and to its save rolls, and an invulnerable save or Feel No
+  Pain. These add to the page's settings and to each other (Hit and Wound roll modifiers are
+  then capped at ±1); units with options are marked with a dot. With **Combine identical
+  units** on, options cover every copy. Only pairings whose inputs change are re-simulated.
 
 Targets use each unit's real size, attached Leaders, and the invulnerable saves, Save, Wounds
 and Feel No Pain their wargear gives (on the models carrying it, or the whole unit when the
@@ -169,7 +183,7 @@ tests/            Unit tests
 - [x] Add units: size, points tiers, enhancements/upgrades, leaders, warlord
 - [x] List validation (flags problems, doesn't block)
 - [x] Plain-text export (.txt) in the official app's format
-- [x] Plain-text import in the same format, with wargear choices worked out from the listed gear
+- [x] Plain-text import in the same format, with wargear choices worked out from the listed gear, or from a listhammer.info list link
 - [x] Rules reference in the builder (datasheets, detachment rules, enhancements, stratagems)
 - [x] Wargear options with legality checks and per-item wargear costs
 - [x] Allies: Assigned Agents, Freeblades, Dreadblades and Daemonic Pact, with their limits
@@ -183,6 +197,8 @@ tests/            Unit tests
 - [x] Combat calculator and List vs List: detachment attack bonuses that always apply (e.g. Combined Arms)
 - [ ] Combat calculator: read other unit abilities (e.g. hit roll modifiers and re-rolls from Leaders), enhancements and situational detachment rules automatically; attacker from any faction; launch it from a unit in the roster
 - [ ] Verify the Space Marine chapter rules: choosing a chapter hides and flags other chapters' units; without a chapter, mixing chapters is flagged; a chapter detachment needs its chapter. Saga of the Beastslayer, Blade of Ultramar, Medusa's Wrath and Shadowmark Talon name no chapter in their rules, so they are open to any chapter. Detachments whose rules let you include another chapter's units (Deathwatch Support) are open to any chapter, and checks apply their points cap and Warlord limit
+- [ ] Home page: filter lists by Author, Event and Faction
+- [ ] A default Author for new lists
 - Later: data-change warnings for saved lists, more export formats, saved list versions, list comparison, collection tracking
 
 ## License

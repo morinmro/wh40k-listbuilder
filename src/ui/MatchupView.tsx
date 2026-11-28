@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { DataIndex } from '../shared/types.ts';
 import type { ArmyList } from '../model/list.ts';
 import type { FactionIndex } from '../model/faction.ts';
@@ -6,12 +6,13 @@ import { loadFactionIndex } from '../data/load.ts';
 import { listPoints } from '../model/points.ts';
 import { DEFAULT_SITUATION, type Situation } from '../combat/engine.ts';
 import {
-  MATCH_TRIALS, armySummary, listAttackers, pairing, listTargets, matchJobs, pointsRemoved, woundShare,
-  type MatchCell, type MatchTarget, type Phase,
+  MATCH_TRIALS, armySummary, entryOptions, listAttackers, listTargets, matchJobs, optionedPairing, pointsRemoved, woundShare,
+  type AttackerOptions, type DefenderOptions, type MatchCell, type MatchJob, type MatchTarget, type OptionsByUnit, type Phase,
 } from '../combat/matchup.ts';
+import { Check, Mod, RerollSelect } from './controls.tsx';
 import { grantText } from '../combat/units.ts';
 import { bonusText } from '../combat/detachment.ts';
-import { useSaved } from './useSaved.ts';
+import { isObject, useSaved } from './useSaved.ts';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 
 interface Props {
@@ -23,6 +24,9 @@ interface Props {
 }
 
 type Metric = 'wounds' | 'models' | 'destroy';
+type PerPhase<T> = Partial<Record<Phase, OptionsByUnit<T>>>;
+/** Shared empty value, so an unset phase doesn't make a new object (and new jobs) each render. */
+const NO_OPTIONS: OptionsByUnit<never> = {};
 
 const pct = (p: number) => (p >= 0.995 ? '>99%' : p > 0 && p < 0.005 ? '<1%' : `${Math.round(p * 100)}%`);
 /** "75 pts", or "75–85 pts" for identical units whose repeat copies cost more. */
@@ -50,6 +54,22 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   /** False: this list attacks the opponent. True: the opponent attacks this list. */
   const [swapped, setSwapped] = useField('swapped', false);
   const [metric, setMetric] = useField<Metric>('metric', 'wounds', (v) => v === 'wounds' || v === 'models' || v === 'destroy');
+  // Per-unit options, per phase, by unit uid (combined entries write all their units).
+  const [attOptsAll, setAttOptsAll] = useField<PerPhase<AttackerOptions>>('attackerOptions', {}, isObject);
+  const [defOptsAll, setDefOptsAll] = useField<PerPhase<DefenderOptions>>('defenderOptions', {}, isObject);
+  const attOpts = attOptsAll[phase] ?? NO_OPTIONS;
+  const defOpts = defOptsAll[phase] ?? NO_OPTIONS;
+  const [editing, setEditing] = useState<{ side: 'att' | 'def'; uid: string } | null>(null);
+  const writeOpts = <T extends object>(set: (fn: (all: PerPhase<T>) => PerPhase<T>) => void, uids: string[], next: T | null) =>
+    set((all) => {
+      const cur = { ...(all[phase] ?? {}) };
+      for (const u of uids) {
+        if (next && Object.keys(next).length) cur[u] = next;
+        else delete cur[u];
+      }
+      return { ...all, [phase]: cur };
+    });
+  const clearPhase = <T,>(set: (fn: (all: PerPhase<T>) => PerPhase<T>) => void) => set((all) => ({ ...all, [phase]: {} }));
   const sit: Situation = useMemo(
     () => ({ ...DEFAULT_SITUATION, phase, halfRange, stationary, cover, charged }),
     [phase, halfRange, stationary, cover, charged],
@@ -80,18 +100,37 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   ];
   const [attSide, defSide] = swapped ? [sides[1]!, sides[0]!] : [sides[0]!, sides[1]!];
   const sideText = (x: { name: string; points: number | null }) => (x.points == null ? '' : ` (${x.points} pts)`);
-  const jobs = useMemo(() => matchJobs(attackers, targets, sit), [attackers, targets, sit]);
+  const jobs = useMemo(() => matchJobs(attackers, targets, sit, attOpts, defOpts), [attackers, targets, sit, attOpts, defOpts]);
 
-  // Run every pairing in a background worker; results fill in as they arrive.
+  // Run each pairing in a background worker; results fill in as they arrive. Pairings
+  // whose inputs haven't changed reuse their earlier result, so changing one unit's
+  // options only re-runs that unit's row or column.
+  const cache = useRef(new Map<string, MatchCell>());
   const [cells, setCells] = useState<(MatchCell | undefined)[]>([]);
   const [running, setRunning] = useState(false);
   useEffect(() => {
-    setCells([]);
-    if (!jobs.length) return;
-    setRunning(true);
-    const worker = new Worker(new URL('../combat/matchup.worker.ts', import.meta.url), { type: 'module' });
     const T = targets.length;
+    const known: (MatchCell | undefined)[] = [];
+    const todo: MatchJob[] = [];
+    for (const j of jobs) {
+      const c = cache.current.get(j.key);
+      if (c) known[j.a * T + j.t] = { ...c, a: j.a, t: j.t };
+      else todo.push(j);
+    }
+    setCells(known);
+    if (!todo.length) {
+      setRunning(false);
+      return;
+    }
+    if (cache.current.size > 20000) cache.current.clear();
+    setRunning(true);
+    const keyAt = new Map(todo.map((j) => [`${j.a}:${j.t}`, j.key]));
+    const worker = new Worker(new URL('../combat/matchup.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (e: MessageEvent<{ cells: MatchCell[]; done: boolean }>) => {
+      for (const c of e.data.cells) {
+        const k = keyAt.get(`${c.a}:${c.t}`);
+        if (k) cache.current.set(k, c);
+      }
       setCells((prev) => {
         const next = prev.slice();
         for (const c of e.data.cells) next[c.a * T + c.t] = c;
@@ -102,7 +141,7 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
         worker.terminate();
       }
     };
-    worker.postMessage({ jobs });
+    worker.postMessage({ jobs: todo });
     return () => {
       worker.terminate();
       setRunning(false);
@@ -141,12 +180,18 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   const sel = selected && cell(selected.a, selected.t);
   const selAtt = selected ? attackers[selected.a] : undefined;
   const selTg = selected ? targets[selected.t] : undefined;
-  const selPair = selAtt && selTg ? pairing(selAtt, selTg.target, sit) : null;
+  const selPair = selAtt && selTg ? optionedPairing(selAtt, selTg, sit, attOpts, defOpts) : null;
   const selWeapons = selPair?.weapons ?? [];
   /** Detachment attack bonuses the attacking list has (whichever units they apply to). */
   const sideBonuses = attackers[0]?.bonuses ?? [];
   const selGrants = (selAtt?.grants ?? []).filter((g) => !g.kind || g.kind === (phase === 'fight' ? 'Melee' : 'Ranged'));
   const phaseWord = phase === 'fight' ? 'melee' : 'ranged';
+  const hasAtt = (x: { uid: string; uids?: string[] }) => Object.keys(entryOptions(attOpts, x.uid, x.uids)).length > 0;
+  const hasDef = (x: { uid: string; uids?: string[] }) => Object.keys(entryOptions(defOpts, x.uid, x.uids)).length > 0;
+  const editAtt = editing?.side === 'att' ? attackers.find((x) => x.uid === editing.uid) : undefined;
+  const editDef = editing?.side === 'def' ? targets.find((x) => x.uid === editing.uid) : undefined;
+  const optCount = attackers.filter(hasAtt).length + targets.filter(hasDef).length;
+  const toggleEdit = (side: 'att' | 'def', uid: string) => setEditing((e) => (e?.side === side && e.uid === uid ? null : { side, uid }));
 
   return (
     <div className="combat-page">
@@ -239,14 +284,43 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
             <p className="muted">Both lists need units.</p>
           ) : (
             <>
+              {editAtt && (
+                <AttackerPanel
+                  label={editAtt.label}
+                  copies={editAtt.copies}
+                  phase={phase}
+                  page={sit}
+                  v={entryOptions(attOpts, editAtt.uid, editAtt.uids)}
+                  set={(next) => writeOpts(setAttOptsAll, editAtt.uids ?? [editAtt.uid], next)}
+                  onClose={() => setEditing(null)}
+                />
+              )}
+              {editDef && (
+                <DefenderPanel
+                  label={editDef.label}
+                  copies={editDef.copies}
+                  phase={phase}
+                  page={sit}
+                  v={entryOptions(defOpts, editDef.uid, editDef.uids)}
+                  set={(next) => writeOpts(setDefOptsAll, editDef.uids ?? [editDef.uid], next)}
+                  onClose={() => setEditing(null)}
+                />
+              )}
+              {optCount > 0 && !editing && (
+                <p className="muted small">
+                  {optCount} unit{optCount === 1 ? ' has its' : 's have their'} own {phase === 'fight' ? 'Fight' : 'Shooting'} options (marked with a dot).{' '}
+                  <button className="link" onClick={() => { clearPhase(setAttOptsAll); clearPhase(setDefOptsAll); }}>Clear all</button>
+                </p>
+              )}
               <div className="matchup-table-wrap">
                 <table className="matchup-table">
                   <thead>
                     <tr>
                       <th className="corner"><span className="muted small">Attacker ↓ <b>{attSide.name}</b><br />Target → <b>{defSide.name}</b></span></th>
                       {targets.map((tg) => (
-                        <th key={tg.uid} className="col-head" title={`${tg.label} · ${ptsText(tg)}${tg.copies > 1 ? ' each' : ''} · ${tg.wounds} wounds${tg.copies > 1 ? ' each' : ''}`}>
+                        <th key={tg.uid} className={`col-head ${editDef === tg ? 'editing' : ''}`} title={`${tg.label} · ${ptsText(tg)}${tg.copies > 1 ? ' each' : ''} · ${tg.wounds} wounds${tg.copies > 1 ? ' each' : ''}`}>
                           <span>{tg.label}</span>
+                          <OptButton set={hasDef(tg)} label={`Options for ${tg.label} as a target`} onClick={() => toggleEdit('def', tg.uid)} />
                         </th>
                       ))}
                     </tr>
@@ -254,7 +328,12 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
                   <tbody>
                     {attackers.map((att, a) => (
                       <tr key={att.uid}>
-                        <th className="row-head" title={att.label}>{att.label}</th>
+                        <th className={`row-head ${editAtt === att ? 'editing' : ''}`} title={att.label}>
+                          <div className="head-line">
+                            <span className="head-label">{att.label}</span>
+                            <OptButton set={hasAtt(att)} label={`Options for ${att.label} as an attacker`} onClick={() => toggleEdit('att', att.uid)} />
+                          </div>
+                        </th>
                         {targets.map((tg, t) => {
                           const c = cell(a, t);
                           const v = c && !c.none ? value(c, tg) : 0;
@@ -403,11 +482,147 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   );
 }
 
-function Check({ label, v, set }: { label: string; v: boolean; set: (v: boolean) => void }) {
+
+function OptButton({ set, label, onClick }: { set: boolean; label: string; onClick: () => void }) {
   return (
-    <label className="toggle">
-      <input type="checkbox" checked={v} onChange={(e) => set(e.target.checked)} />
-      {label}
+    <button className={`opt-btn ${set ? 'set' : ''}`} aria-label={label} title={set ? 'Has its own options' : label} onClick={onClick}>
+      ⚙{set && <span className="dot" aria-hidden="true" />}
+    </button>
+  );
+}
+
+interface PanelProps<T> {
+  label: string;
+  copies: number;
+  phase: Phase;
+  /** The page's settings, which unset options fall back to. */
+  page: Situation;
+  v: T;
+  /** null clears the unit's options. */
+  set: (next: T | null) => void;
+  onClose: () => void;
+}
+
+/** Set one option; a value equal to its default is removed rather than stored. */
+function patchOpts<T extends object>(v: T, key: keyof T, value: T[keyof T], dflt: unknown): T {
+  const next = { ...v };
+  if (value === dflt) delete next[key];
+  else next[key] = value;
+  return next;
+}
+
+function PanelHead({ title, copies, onReset, onClose, any }: { title: string; copies: number; onReset: () => void; onClose: () => void; any: boolean }) {
+  return (
+    <div className="unit-opts-head">
+      <h3>{title}</h3>
+      <span className="spacer" />
+      <button className="ghost small" disabled={!any} onClick={onReset}>Reset</button>
+      <button className="ghost small" onClick={onClose}>Done</button>
+      {copies > 1 && (
+        <p className="muted small unit-opts-note">
+          These apply to all {copies} identical units. Untick <b>Combine identical units</b> to set them one by one.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function AttackerPanel({ label, copies, phase, page, v, set, onClose }: PanelProps<AttackerOptions>) {
+  const up = <K extends keyof AttackerOptions>(k: K, value: AttackerOptions[K], dflt: unknown) => set(patchOpts(v, k, value, dflt));
+  const mod = (k: 'skillMod' | 'hitMod' | 'woundMod' | 'attacksMod' | 'strengthMod' | 'apMod' | 'damageMod') => ({
+    v: v[k] ?? 0,
+    set: (n: number) => up(k, n, 0),
+  });
+  return (
+    <section className="unit-opts" aria-label={`Options for ${label}`}>
+      <PanelHead
+        title={`${label} attacking · ${phase === 'fight' ? 'Fight' : 'Shooting'} phase`}
+        copies={copies}
+        any={Object.keys(v).length > 0}
+        onReset={() => set(null)}
+        onClose={onClose}
+      />
+      <div className="combat-checks">
+        {phase === 'shooting' ? (
+          <>
+            <Check label="Within half range" v={v.halfRange ?? page.halfRange} set={(b) => up('halfRange', b, page.halfRange)} />
+            <Check label="Remained stationary" v={v.stationary ?? page.stationary} set={(b) => up('stationary', b, page.stationary)} />
+          </>
+        ) : (
+          <Check label="Charged this turn" v={v.charged ?? page.charged} set={(b) => up('charged', b, page.charged)} />
+        )}
+        <Check label="Lethal Hits" hint="all weapons" v={v.lethalHits ?? false} set={(b) => up('lethalHits', b, false)} />
+        <Check label="Devastating Wounds" hint="all weapons" v={v.devastatingWounds ?? false} set={(b) => up('devastatingWounds', b, false)} />
+      </div>
+      <div className="combat-mods">
+        <RerollSelect label="Re-roll hits" v={v.rerollHits ?? 'none'} set={(r) => up('rerollHits', r, 'none')} />
+        <RerollSelect label="Re-roll wounds" v={v.rerollWounds ?? 'none'} set={(r) => up('rerollWounds', r, 'none')} />
+        <label className="field">
+          Critical hits on
+          <select value={v.critHitOn ?? 6} onChange={(e) => up('critHitOn', Number(e.target.value), 6)}>
+            {[6, 5, 4].map((n) => <option key={n} value={n}>{n}+</option>)}
+          </select>
+        </label>
+        <label className="field">
+          Sustained Hits
+          <select value={v.sustainedHits ?? 0} onChange={(e) => up('sustainedHits', Number(e.target.value), 0)}>
+            <option value={0}>Weapon&apos;s own</option>
+            {[1, 2, 3].map((n) => <option key={n} value={n}>{n} (all weapons)</option>)}
+          </select>
+        </label>
+        <Mod label="BS / WS" hint="+1 improves" {...mod('skillMod')} />
+        <Mod label="Hit roll" hint="max ±1 in total" {...mod('hitMod')} />
+        <Mod label="Wound roll" hint="max ±1 in total" {...mod('woundMod')} />
+        <Mod label="Attacks" {...mod('attacksMod')} />
+        <Mod label="Strength" {...mod('strengthMod')} />
+        <Mod label="AP" hint="−1 improves" {...mod('apMod')} />
+        <Mod label="Damage" {...mod('damageMod')} />
+      </div>
+    </section>
+  );
+}
+
+const SAVE_CHOICES = [2, 3, 4, 5, 6];
+
+function DefenderPanel({ label, copies, phase, page, v, set, onClose }: PanelProps<DefenderOptions>) {
+  const up = <K extends keyof DefenderOptions>(k: K, value: DefenderOptions[K], dflt: unknown) => set(patchOpts(v, k, value, dflt));
+  const mod = (k: 'hitMod' | 'woundMod' | 'apMod' | 'damageMod' | 'saveMod') => ({ v: v[k] ?? 0, set: (n: number) => up(k, n, 0) });
+  const pick = (k: 'invuln' | 'fnp', text: string) => (
+    <label className="field">
+      {text}
+      <select value={v[k] ?? ''} onChange={(e) => up(k, e.target.value ? Number(e.target.value) : undefined, undefined)}>
+        <option value="">Datasheet / wargear</option>
+        {SAVE_CHOICES.map((n) => <option key={n} value={n}>{n}+</option>)}
+      </select>
     </label>
+  );
+  return (
+    <section className="unit-opts" aria-label={`Options for ${label}`}>
+      <PanelHead
+        title={`Attacks against ${label} · ${phase === 'fight' ? 'Fight' : 'Shooting'} phase`}
+        copies={copies}
+        any={Object.keys(v).length > 0}
+        onReset={() => set(null)}
+        onClose={onClose}
+      />
+      {phase === 'shooting' && (
+        <div className="combat-checks">
+          <Check label="In cover" v={v.cover ?? page.cover} set={(b) => up('cover', b, page.cover)} />
+        </div>
+      )}
+      <div className="combat-mods">
+        <Mod label="Hit rolls against it" hint="e.g. −1 to be hit" {...mod('hitMod')} />
+        <Mod label="Wound rolls against it" {...mod('woundMod')} />
+        <Mod label="AP of attacks" hint="+1 worsens" {...mod('apMod')} />
+        <Mod label="Damage of attacks" hint="e.g. −1" {...mod('damageMod')} />
+        <Mod label="Its save rolls" hint="+1 improves" {...mod('saveMod')} />
+        {pick('invuln', 'Invulnerable save')}
+        {pick('fnp', 'Feel No Pain')}
+      </div>
+      <p className="muted small">
+        These add to the attacker&apos;s own options. Hit and Wound roll modifiers are capped at ±1 after everything is added
+        up; an invulnerable save or Feel No Pain here replaces the unit&apos;s own only when it&apos;s better.
+      </p>
+    </section>
   );
 }
