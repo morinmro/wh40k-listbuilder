@@ -8,6 +8,7 @@ import { BATTLE_SIZES, battleSize, newId, newList, type ArmyList, type BattleSiz
 import { FactionIndex } from '../model/faction.ts';
 import { listPoints } from '../model/points.ts';
 import { loadFactionIndex } from '../data/load.ts';
+import { loadPref, savePref } from '../data/storage.ts';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 import { Motto } from './Motto.tsx';
 
@@ -19,6 +20,10 @@ interface Props {
   onDelete: (id: string) => void;
   onDuplicate: (l: ArmyList) => void;
   onImport: (lists: ArmyList[]) => void;
+  /** Open List vs List. */
+  onMatchup: () => void;
+  /** Open the Combat calculator. */
+  onCombat: () => void;
 }
 
 /** Points totals per list. Loads only the factions the lists use (cached by loadFaction). */
@@ -44,7 +49,7 @@ function useListPoints(lists: ArmyList[]): Map<string, number | null> {
   }, [lists, byFaction]);
 }
 
-export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, onImport }: Props) {
+export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, onImport, onMatchup, onCombat }: Props) {
   const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const importFile = async (file: File) => {
@@ -130,6 +135,29 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
   const [factionId, setFactionId] = useState(factions[0]?.id ?? '');
   const [points, setPoints] = useState<BattleSizePoints>(2000);
   const factionName = (id: string) => index.factions.find((f) => f.id === id)?.name ?? id;
+  // The Author for new lists, remembered between visits.
+  const [author, setAuthorState] = useState(() => loadPref('defaultAuthor', ''));
+  const setAuthor = (v: string) => {
+    setAuthorState(v);
+    savePref('defaultAuthor', v);
+  };
+
+  // Filters for the list of lists (remembered). '' = any; NONE = lists without one.
+  const [filter, setFilterState] = useState(() => loadPref<ListFilter>('listFilter', { author: '', event: '', faction: '' }));
+  const setFilter = (patch: Partial<ListFilter>) =>
+    setFilterState((cur) => {
+      const next = { ...cur, ...patch };
+      savePref('listFilter', next);
+      return next;
+    });
+  const authors = distinct(lists.map((l) => l.author));
+  const events = distinct(lists.map((l) => l.event));
+  const listFactions = distinct(lists.map((l) => l.factionId)).sort((a, b) => factionName(a).localeCompare(factionName(b)));
+  const matchesField = (want: string, have: string | null | undefined) => !want || (want === NONE ? !have : have === want);
+  const shown = lists
+    .filter((l) => matchesField(filter.author, l.author) && matchesField(filter.event, l.event) && (!filter.faction || l.factionId === filter.faction))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const filtering = !!(filter.author || filter.event || filter.faction);
 
   return (
     <main className="page">
@@ -149,13 +177,17 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
           onSubmit={(e) => {
             e.preventDefault();
             if (!factionId) return;
-            onCreate(newList(factionId, name.trim() || `${factionName(factionId)} ${points}`, points));
+            onCreate({ ...newList(factionId, name.trim() || `${factionName(factionId)} ${points}`, points), author: author.trim() || null });
             setName('');
           }}
         >
           <label>
             Name
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="My army" />
+          </label>
+          <label>
+            Author
+            <input value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="Optional" title="Remembered for new lists" />
           </label>
           <label>
             Faction
@@ -177,6 +209,15 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
         <div className="lists-head">
           <h2>Your lists</h2>
           <span className="row-actions">
+            <button className="ghost" onClick={onCombat} title="Simulate one unit attacking another">Combat</button>
+            <button
+              className="ghost"
+              disabled={!lists.some((l) => l.units.length)}
+              onClick={onMatchup}
+              title="Simulate every unit of one list attacking every unit of another"
+            >
+              List vs List
+            </button>
             <button className="ghost" aria-expanded={textOpen} onClick={() => setTextOpen((o) => !o)}>Import text or link</button>
             <button className="ghost" onClick={() => fileInput.current?.click()}>Import (.json)</button>
             <button className="ghost" disabled={!lists.length} onClick={() => downloadFile(backupFilename(lists), backupText(lists), 'application/json')}>Back up all</button>
@@ -240,11 +281,32 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
             ) : <p className="muted">Everything matched the text, including points.</p>)}
           </div>
         )}
+        {lists.length > 1 && (
+          <div className="list-filters">
+            <FilterSelect label="Author" value={filter.author} options={authors} none="No author" set={(v) => setFilter({ author: v })} />
+            <FilterSelect label="Event" value={filter.event} options={events} none="No event" set={(v) => setFilter({ event: v })} />
+            <FilterSelect
+              label="Faction"
+              value={filter.faction}
+              options={listFactions}
+              optionText={factionName}
+              set={(v) => setFilter({ faction: v })}
+            />
+            {filtering && (
+              <span className="muted small">
+                {shown.length} of {lists.length} lists{' '}
+                <button className="link" onClick={() => setFilter({ author: '', event: '', faction: '' })}>Show all</button>
+              </span>
+            )}
+          </div>
+        )}
         {lists.length === 0 ? (
           <p className="muted">No lists yet. They're saved in this browser.</p>
+        ) : !shown.length ? (
+          <p className="muted">No lists match these filters.</p>
         ) : (
           <ul className="list-index">
-            {[...lists].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((l) => (
+            {shown.map((l) => (
               <li key={l.id}>
                 <button className="link" onClick={() => onOpen(l.id)}>{l.name}</button>
                 {(() => {
@@ -276,5 +338,37 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
         related names are trademarks of Games Workshop Limited. Free software under the GNU GPL v3.
       </footer>
     </main>
+  );
+}
+
+interface ListFilter {
+  author: string;
+  event: string;
+  faction: string;
+}
+/** Filter value for lists that have no author / event. */
+const NONE = '\u0000none';
+const distinct = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))].sort((a, b) => a.localeCompare(b));
+
+function FilterSelect({ label, value, options, none, optionText, set }: {
+  label: string;
+  value: string;
+  options: string[];
+  /** Offer "lists without one" under this name. */
+  none?: string;
+  optionText?: (v: string) => string;
+  set: (v: string) => void;
+}) {
+  // A saved filter for a value no list has any more still shows, so it can be cleared.
+  const all = value && value !== NONE && !options.includes(value) ? [...options, value] : options;
+  return (
+    <label className="field">
+      {label}
+      <select value={value} onChange={(e) => set(e.target.value)}>
+        <option value="">All</option>
+        {all.map((o) => <option key={o} value={o}>{optionText ? optionText(o) : o}</option>)}
+        {none && <option value={NONE}>{none}</option>}
+      </select>
+    </label>
   );
 }

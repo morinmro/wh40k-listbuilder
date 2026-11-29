@@ -68,7 +68,9 @@ it, and fills in **Author** and **Event** from the page (dropping a leading "War
 This needs the app running with `npm run dev` (or `npm run preview`); only list page links are
 fetched.
 
-Each list can have an optional **Author** and **Event** (in the Army panel). They show on the
+Each list can have an optional **Author** and **Event** (in the Army panel); the Author typed in
+**New list** is remembered for the next one. The home page can filter lists by Author, Event and
+Faction. They show on the
 home page and the printed roster and are kept in backups; the .txt export leaves them out, as
 the official format has no place for them.
 
@@ -94,12 +96,15 @@ Theme ids are listed in `src/theme.ts`. Reload the app after editing the file.
 
 ## Combat calculator
 
-**Combat** in the builder header opens a page that simulates one unit from your list
-attacking any unit from any faction (10,000 simulated attacks per change):
+**Combat** (on the home page, or in the builder header) opens a page that simulates one unit
+attacking any unit from any faction (10,000 simulated attacks per change). The ⚔ button on a unit in the roster opens
+it with that unit (and its attached Leaders) attacking.
 
-- **Attacker**: the unit with its configured wargear and any attached Leaders. Pick the
-  phase, which weapons fire or fight, how many of each, and the profile for weapons with
-  firing modes.
+- **Attacker**: **From a list**: pick any saved list, then one of its units (opened from a list,
+  that list is chosen), with its configured wargear, enhancement and any
+  attached Leaders; or **Any faction**: any unit at a size you pick, with its default wargear.
+  Pick the phase, which weapons fire or fight, how many of each, and the profile for weapons
+  with firing modes.
 - **Target**: faction, unit, size, an optional Leader, and invulnerable save / Feel No Pain
   overrides.
 - **Situation**: half range or distance, stationary, cover, indirect fire, charged, re-rolls,
@@ -110,34 +115,38 @@ attacking any unit from any faction (10,000 simulated attacks per change):
 
 Weapon abilities (Rapid Fire, Blast, Melta, Heavy, Torrent, Lance, Twin-linked, Anti-X,
 Sustained/Lethal Hits, Devastating Wounds and so on) are applied automatically, including ones
-the unit's own abilities, its attached Leaders' abilities or its wargear give its weapons (e.g.
-"while this model is leading a unit, ranged weapons ... have [SUSTAINED HITS 1]"). Those that
-depend on a situation (after a charge, within some distance, while targeting something) and
-other unit abilities, stratagems and auras aren't read yet: set them with the modifiers.
+the unit's own abilities, its attached Leaders' abilities, its wargear or its enhancement give
+its weapons (e.g. "while this model is leading a unit, ranged weapons ... have [SUSTAINED HITS
+1]", "the bearer's melee weapons have [LETHAL HITS]").
 
-**Detachment rules** (on by default) adds the list's detachment bonuses that always apply to
-attacks: "each time a model in a <keyword> unit from your army makes a (ranged/melee) attack
-(that targets ...), that attack has [ABILITY] / add 1 to the Hit or Wound roll / re-roll a Hit
-or Wound roll of 1". In the current data that's Combined Arms (Lethal Hits for Regiment units
-against non-Monster/Vehicle targets and for Squadron units against Monsters and Vehicles),
-Warpbane Task Force and Canoptek Court (re-roll Hit rolls of 1). Rules that depend on a chosen
-unit, a doctrine or imperative, a board area or Deep Strike aren't read.
+**Attack bonuses** from the same sources, and from **Detachment rules** (on by default), are
+read from sentences shaped like "each time a model in <this unit / that unit / the bearer's
+unit / a KEYWORD unit from your army> makes a (ranged/melee) attack (that targets ...), add 1
+to the Hit or Wound roll / re-roll a Hit or Wound roll of 1 / you can re-roll the Hit or Wound
+roll / that attack has [ABILITY]". They're listed under Attacker. Ones that always apply are
+used automatically (e.g. Combined Arms' Lethal Hits by target type, a Leader's +1 to hit); ones
+with a condition the calculator can't check ("while this unit is below its Starting
+Strength", "if this unit made a Charge move", "if the Protector Imperative is active", "that
+targets a unit within range of an objective marker") are offered as boxes to tick when they
+hold. Effects "on a Critical Wound", characteristic changes from enhancements, stratagems and
+auras aren't read yet: set them with the modifiers.
 
 ## List vs List
 
-**List vs List** in the builder header (next to Combat) simulates every unit of your list
-attacking every unit of another saved list, in the Shooting or Fight phase:
+**List vs List** (on the home page, or in the builder header next to Combat) simulates every
+unit of the **Attacker** list attacking every unit of the **Defender** list, both chosen from your
+saved lists, in the Shooting or Fight phase. Opened from a list, that list attacks first:
 
-- **Matrix**: your units down the side, the opponent's across the top. Each cell shows the
+- **Matrix**: the attacker's units down the side, the defender's across the top. Each cell shows the
   average share of the target's wounds lost, the average number of its models destroyed, or
   the chance to destroy it; click one for the
   median, percentiles and the weapons used. **Combine identical units** (on by default) gives
   identical units one row or column, marked ×N, as for combined cards in the printed roster.
-- **Best targets**: for each of your units, the enemy units it removes the most points of.
-- **Biggest threats**: for each enemy unit, your units most likely to destroy it.
+- **Best targets**: for each attacking unit, the defending units it removes the most points of.
+- **Biggest threats**: for each defending unit, the attacking units most likely to destroy it.
 - **Army summary**: each unit picks a target in turn (the attack removing the most points
   not already removed), giving the expected points of the enemy army removed in one phase.
-- **This list attacks / Opponent attacks** swaps which list attacks.
+- **⇄** swaps the attacker and defender.
 - **Per-unit options** (⚙ beside each row and column, for each phase): an attacker can have
   its own half range, stationary or charged, Lethal Hits, Devastating Wounds, Sustained Hits,
   re-rolls, critical hits on 5+, and BS/WS, Hit, Wound, Attacks, Strength, AP and Damage
@@ -146,6 +155,8 @@ attacking every unit of another saved list, in the Shooting or Fight phase:
   Pain. These add to the page's settings and to each other (Hit and Wound roll modifiers are
   then capped at ±1); units with options are marked with a dot. With **Combine identical
   units** on, options cover every copy. Only pairings whose inputs change are re-simulated.
+  An attacker's panel also lists the bonuses from its own abilities, wargear and enhancements,
+  with boxes for conditional ones; conditional detachment rules have boxes under the controls.
 
 Targets use each unit's real size, attached Leaders, and the invulnerable saves, Save, Wounds
 and Feel No Pain their wargear gives (on the models carrying it, or the whole unit when the
@@ -189,16 +200,16 @@ tests/            Unit tests
 - [x] Allies: Assigned Agents, Freeblades, Dreadblades and Daemonic Pact, with their limits
 - [x] Chapter-only detachments (detected from their rules text)
 - [x] Keywords from detachment rules: Battleline and Character grants (including Warlord conditions and "select units" picks) change copy limits, categories, Warlord and enhancement checks
-- [ ] Other detachment list-building rules: extra copies of named characters (e.g. "up to three of each"), detachments that let a different faction's Character be Warlord
+- [x] Detachment list-building rules: units they bring in (Brood Brothers, Plague Legions, Harlequins, Damned, Forgepact Skitarii...) with their points caps, Warlord bans and excluded keywords; extra copies of named models ("up to three of each"); detachments that let another Faction keyword's Character be Warlord; enhancement limits. Datasheets' own limits ("no more than one of this model", one Patriarch) and "cannot be your Warlord". The Warlord needs the army's Faction keyword (11th edition); Devoted of Ynnead needs Yvraine and/or the Yncarne in the army, one of them as Warlord (the Visarch can't be)
 - [x] Combat calculator: a list unit against any unit, with weapon abilities and manual modifiers
 - [x] List vs List: every unit of a list against every unit of another, with best targets and biggest threats
 - [x] List vs List: army-wide summary, swapping attacker and defender, saves from wargear
 - [x] Combat calculator and List vs List: weapon abilities given by unit, Leader and wargear abilities
 - [x] Combat calculator and List vs List: detachment attack bonuses that always apply (e.g. Combined Arms)
-- [ ] Combat calculator: read other unit abilities (e.g. hit roll modifiers and re-rolls from Leaders), enhancements and situational detachment rules automatically; attacker from any faction; launch it from a unit in the roster
+- [x] Combat calculator and List vs List: attack bonuses from unit, Leader, wargear and enhancement abilities and detachment rules, with conditional ones as boxes to tick; attacker from any faction; launch it from a unit in the roster
 - [ ] Verify the Space Marine chapter rules: choosing a chapter hides and flags other chapters' units; without a chapter, mixing chapters is flagged; a chapter detachment needs its chapter. Saga of the Beastslayer, Blade of Ultramar, Medusa's Wrath and Shadowmark Talon name no chapter in their rules, so they are open to any chapter. Detachments whose rules let you include another chapter's units (Deathwatch Support) are open to any chapter, and checks apply their points cap and Warlord limit
-- [ ] Home page: filter lists by Author, Event and Faction
-- [ ] A default Author for new lists
+- [x] Home page: filter lists by Author, Event and Faction
+- [x] A default Author for new lists (the Author field in New list is remembered)
 - Later: data-change warnings for saved lists, more export formats, saved list versions, list comparison, collection tracking
 
 ## License

@@ -1,19 +1,24 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { isObject, useSaved } from './useSaved.ts';
 import type { DataIndex, Datasheet, FactionData } from '../shared/types.ts';
 import type { ArmyList } from '../model/list.ts';
-import type { FactionIndex } from '../model/faction.ts';
 import { loadFaction } from '../data/load.ts';
 import { DEFAULT_SITUATION, percentile, simulate, targetModels, targetToughness, type Situation, type Weapon } from '../combat/engine.ts';
-import { Check, Mod, RerollSelect } from './controls.tsx';
-import { attackerUnits, attackerWeapons, buildTarget, defaultCount, grantText, lowerKeywords, sizeRange, toWeapon, type AttackerWeapon } from '../combat/units.ts';
-import { applyAttackBonuses, bonusesFor, bonusText, listAttackBonuses } from '../combat/detachment.ts';
+import { BonusList, Check, ListSelect, Mod, RerollSelect } from './controls.tsx';
+import { attackerUnits, attackerWeapons, buildTarget, defaultCount, grantText, lowerKeywords, sizeRange, toWeapon, type AttackerUnit, type AttackerWeapon } from '../combat/units.ts';
+import { applyAttackBonuses, bonusesFor, listAttackBonuses } from '../combat/bonuses.ts';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
+import { useFactionIndex } from './useFactionIndex.ts';
 
 interface Props {
-  list: ArmyList;
-  f: FactionIndex;
+  lists: ArmyList[];
+  /** Opened from a list: it attacks. */
+  listId?: string;
+  /** Where the back button goes ("Lists", or the list's name). */
+  backLabel: string;
   index: DataIndex;
+  /** Start with this list unit attacking (a Leader opens its whole attached unit). */
+  attackerUid?: string;
   onClose: () => void;
 }
 
@@ -40,17 +45,78 @@ const num = (v: number) => (Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
 
 const isNumOrNull = (v: unknown) => v === null || typeof v === 'number';
 
-export function CombatView({ list, f, index, onClose }: Props) {
-  const useField = useSaved(`combat:${list.id}`);
-  const attackers = useMemo(() => attackerUnits(list, (id) => f.datasheets.get(id)), [list, f]);
+export function CombatView({ lists, listId: openList, index, attackerUid: openOn, backLabel, onClose }: Props) {
+  const useField = useSaved('combat');
+  const factionName = (id: string) => index.factions.find((x) => x.id === id)?.name ?? id;
+  // The attacking list: chosen in a drop-down, remembered; opened from a list, that one.
+  const usable = lists.filter((l) => l.units.length);
+  const [savedList, setListId] = useField('attackerList', '');
+  const opening = useRef(openList);
+  const list = usable.find((l) => l.id === (opening.current ?? savedList)) ?? usable[0] ?? null;
+  const f = useFactionIndex(list?.factionId);
+  const attackers = useMemo(() => (list && f ? attackerUnits(list, (id) => f.datasheets.get(id)) : []), [list, f]);
   const [attackerUid, setAttackerUid] = useField('attacker', attackers[0]?.uid ?? '');
-  const attacker = attackers.find((a) => a.uid === attackerUid) ?? attackers[0] ?? null;
+  /** 'list': a unit of this list; 'any': any unit of any faction, at its default loadout. */
+  const [source, setSource] = useField<'list' | 'any'>('attackerSource', 'list', (v) => v === 'list' || v === 'any');
+  // Opened from a unit in the roster: attack with it (or the unit it's attached to).
+  useEffect(() => {
+    if (openList) setListId(openList);
+    opening.current = undefined;
+    if (!openOn && !openList) return;
+    setSource('list');
+    if (!openOn) return;
+    const u = lists.find((l) => l.id === openList)?.units.find((x) => x.uid === openOn);
+    setAttackerUid(u?.attachedToUid ?? openOn);
+    // Only when opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openOn]);
+  const listAttacker = attackers.find((a) => a.uid === attackerUid) ?? attackers[0] ?? null;
+
+  // ---- an attacker from any faction
+  const factions = index.factions.filter((x) => x.datasheetCount > 0);
+  const homeFaction = list?.factionId ?? factions[0]?.id ?? '';
+  const [anyFaction, setAnyFaction] = useField('anyFaction', homeFaction);
+  const anyFactionId = factions.some((x) => x.id === anyFaction) ? anyFaction : homeFaction;
+  const [anyData, setAnyData] = useState<FactionData | null>(null);
+  useEffect(() => {
+    if (source !== 'any') return;
+    let live = true;
+    setAnyData(null);
+    loadFaction(anyFactionId).then((d) => live && setAnyData(d)).catch(() => live && setAnyData(null));
+    return () => {
+      live = false;
+    };
+  }, [source, anyFactionId]);
+  const anySheets = useMemo(
+    () => (anyData?.datasheets ?? []).filter((d) => d.models.length && d.weapons.length && !d.isLegends).sort((a, b) => a.name.localeCompare(b.name)),
+    [anyData],
+  );
+  const [anyUnitId, setAnyUnitId] = useField('anyUnit', '');
+  const anyDs = anySheets.find((d) => d.id === anyUnitId) ?? anySheets[0] ?? null;
+  const anyRange = anyDs ? sizeRange(anyDs) : { min: 1, max: 1 };
+  const [anySize, setAnySize] = useField('anySize', 0);
+  const anyModels = Math.min(anyRange.max, Math.max(anyRange.min, anySize || anyRange.min));
+  const anyAttacker: AttackerUnit | null = useMemo(
+    () =>
+      anyDs
+        ? {
+            uid: `any:${anyDs.id}:${anyModels}`,
+            label: `${anyDs.name} (${anyModels})`,
+            members: [{ ds: anyDs, unit: { uid: `any:${anyDs.id}`, datasheetId: anyDs.id, pointsLabel: null, models: anyModels, compositionIndex: 0, enhancementId: null, attachedToUid: null, isWarlord: false, wargear: {} } }],
+          }
+        : null,
+    [anyDs, anyModels],
+  );
+  const attacker = source === 'any' ? anyAttacker : listAttacker;
   const [savedSit, setSit] = useField<Situation>('situation', DEFAULT_SITUATION, isObject);
   // Fill in any fields added since the situation was saved.
   const sit = useMemo(() => ({ ...DEFAULT_SITUATION, ...savedSit }), [savedSit]);
   const patch = (p: Partial<Situation>) => setSit((s) => ({ ...s, ...p }));
 
-  const { weapons, grants } = useMemo(() => (attacker ? attackerWeapons(attacker.members) : { weapons: [], grants: [] }), [attacker]);
+  const { weapons, grants, bonuses: unitBonusList } = useMemo(
+    () => (attacker ? attackerWeapons(attacker.members, (id) => f?.enhancements.get(id)) : { weapons: [], grants: [], bonuses: [] }),
+    [attacker, f],
+  );
   /** Ranged weapons in the Shooting phase, melee weapons in the Fight phase. */
   const phaseKind = sit.phase === 'fight' ? 'Melee' : 'Ranged';
   const phaseGrants = grants.filter((g) => !g.kind || g.kind === phaseKind);
@@ -63,9 +129,8 @@ export function CombatView({ list, f, index, onClose }: Props) {
   const setPick = (w: AttackerWeapon, p: Partial<WeaponPick>) => setPicks((all) => ({ ...all, [w.key]: { ...pick(w), ...p } }));
 
   // ---- target: any unit from any faction
-  const factions = index.factions.filter((x) => x.datasheetCount > 0);
-  const [savedFaction, setTargetFaction] = useField('targetFaction', list.factionId);
-  const targetFaction = index.factions.some((x) => x.id === savedFaction) ? savedFaction : list.factionId;
+  const [savedFaction, setTargetFaction] = useField('targetFaction', homeFaction);
+  const targetFaction = index.factions.some((x) => x.id === savedFaction) ? savedFaction : homeFaction;
   const [targetData, setTargetData] = useState<FactionData | null>(null);
   const [showLegends, setShowLegends] = useField('showLegends', false);
   useEffect(() => {
@@ -101,11 +166,21 @@ export function CombatView({ list, f, index, onClose }: Props) {
 
   // ---- detachment rules that always improve this unit's attacks against this target
   const [detRules, setDetRules] = useField('detachmentRules', true);
-  const listBonuses = useMemo(() => listAttackBonuses(list, f), [list, f]);
+  // This list's detachment rules apply to its own units only.
+  const listBonuses = useMemo(() => (source === 'list' && list && f ? listAttackBonuses(list, f) : []), [source, list, f]);
   const attackerKeywords = useMemo(() => new Set((attacker?.members ?? []).flatMap((m) => [...lowerKeywords(m.ds)])), [attacker]);
+  // Conditional bonuses ticked as holding (keys from conditionKey).
+  const [conditions, setConditions] = useField<string[]>('conditions', [], Array.isArray);
+  const ticked = useMemo(() => new Set(conditions), [conditions]);
+  const toggleCondition = (k: string, on: boolean) => setConditions((cur) => (on ? [...new Set([...cur, k])] : cur.filter((x) => x !== k)));
+  const allBonuses = useMemo(() => [...unitBonusList, ...(detRules ? listBonuses : [])], [unitBonusList, detRules, listBonuses]);
+  /** Bonuses this unit has in this phase, whatever the target (for the list under Attacker). */
+  const shownBonuses = allBonuses.filter(
+    (b) => (!b.kind || b.kind === phaseKind) && (!b.unitKeywords.length || b.unitKeywords.some((k) => attackerKeywords.has(k))),
+  );
   const bonuses = useMemo(
-    () => (detRules ? bonusesFor(listBonuses, attackerKeywords, sit.phase, target) : []),
-    [detRules, listBonuses, attackerKeywords, sit.phase, target],
+    () => bonusesFor(allBonuses, attackerKeywords, sit.phase, target, ticked),
+    [allBonuses, attackerKeywords, sit.phase, target, ticked],
   );
   const boosted = useMemo(() => applyAttackBonuses(phaseWeapons, sit, bonuses), [phaseWeapons, sit, bonuses]);
 
@@ -149,7 +224,7 @@ export function CombatView({ list, f, index, onClose }: Props) {
   return (
     <div className="combat-page">
       <header className="builder-head">
-        <button className="ghost" onClick={onClose} title="Back to the list">← {list.name}</button>
+        <button className="ghost" onClick={onClose} title="Back">← {backLabel}</button>
         <h1 className="combat-title">Combat</h1>
         <span className="spacer" />
         <ThemeSwitcher />
@@ -158,16 +233,52 @@ export function CombatView({ list, f, index, onClose }: Props) {
       <div className="combat-grid">
         <section className="card combat-attacker">
           <h2>Attacker</h2>
-          {!attackers.length ? (
-            <p className="muted">Add units to the list to attack with them.</p>
+          <div className="seg" role="radiogroup" aria-label="Attacker from">
+            {([['list', 'From a list'], ['any', 'Any faction']] as const).map(([v, text]) => (
+              <button key={v} role="radio" aria-checked={source === v} className={source === v ? 'on' : ''} onClick={() => setSource(v)}>
+                {text}
+              </button>
+            ))}
+          </div>
+          {source === 'list' && !usable.length ? (
+            <p className="muted">Make a list with units to attack with them, or pick <b>Any faction</b>.</p>
+          ) : (source === 'list' && !f) || (source === 'any' && !anyData) ? (
+            <p className="muted">Loading…</p>
           ) : (
             <>
-              <label className="field">
-                Unit
-                <select value={attacker?.uid ?? ''} onChange={(e) => setAttackerUid(e.target.value)}>
-                  {attackers.map((a) => <option key={a.uid} value={a.uid}>{a.label}</option>)}
-                </select>
-              </label>
+              {source === 'list' ? (
+                <div className="combat-row">
+                <ListSelect label="List" lists={usable} value={list?.id} factionName={factionName} set={(id) => { setListId(id); setAttackerUid(''); }} />
+                <label className="field">
+                  Unit
+                  <select value={attacker?.uid ?? ''} onChange={(e) => setAttackerUid(e.target.value)}>
+                    {attackers.map((a) => <option key={a.uid} value={a.uid}>{a.label}</option>)}
+                  </select>
+                </label>
+                </div>
+              ) : (
+                <div className="combat-row">
+                  <label className="field">
+                    Faction
+                    <select value={anyFactionId} onChange={(e) => { setAnyFaction(e.target.value); setAnyUnitId(''); setAnySize(0); }}>
+                      {factions.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="field">
+                    Unit
+                    <select value={anyDs?.id ?? ''} onChange={(e) => { setAnyUnitId(e.target.value); setAnySize(0); }}>
+                      {anySheets.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    </select>
+                  </label>
+                  {anyRange.max > anyRange.min && (
+                    <label className="field">
+                      Models
+                      <input type="number" min={anyRange.min} max={anyRange.max} value={anyModels} onChange={(e) => setAnySize(Number(e.target.value) || 0)} />
+                    </label>
+                  )}
+                  <p className="muted small">Default wargear; no Leaders, enhancements or detachment rules.</p>
+                </div>
+              )}
               <div className="seg" role="radiogroup" aria-label="Phase">
                 {(['shooting', 'fight'] as const).map((ph) => (
                   <button key={ph} role="radio" aria-checked={sit.phase === ph} className={sit.phase === ph ? 'on' : ''} onClick={() => patch({ phase: ph })}>
@@ -212,17 +323,18 @@ export function CombatView({ list, f, index, onClose }: Props) {
                 </ul>
               )}
               {listBonuses.length > 0 && (
-                <>
-                  <label className="toggle small">
-                    <input type="checkbox" checked={detRules} onChange={(e) => setDetRules(e.target.checked)} />
-                    <span>Detachment rules</span>
-                  </label>
-                  {detRules && (
-                    <ul className="combat-grants small">
-                      {bonuses.length ? bonuses.map((b, i) => <li key={i}>{bonusText(b)}</li>) : <li>None apply to this unit against this target.</li>}
-                    </ul>
-                  )}
-                </>
+                <label className="toggle small">
+                  <input type="checkbox" checked={detRules} onChange={(e) => setDetRules(e.target.checked)} />
+                  <span>Detachment rules</span>
+                </label>
+              )}
+              <BonusList bonuses={shownBonuses} ticked={ticked} toggle={toggleCondition} />
+              {shownBonuses.length > 0 && target && (
+                <p className="muted small">
+                  {bonuses.length
+                    ? `Against this target: ${bonuses.length} of these apply.`
+                    : 'None of these apply against this target.'}
+                </p>
               )}
               <p className="muted small">
                 Counts come from the unit's wargear.{' '}

@@ -165,7 +165,9 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 14px; }
 
 /* Home */
-.new-list { display: grid; grid-template-columns: 2fr 2fr 1.5fr auto; gap: 10px; align-items: end; }
+.new-list { display: grid; grid-template-columns: 2fr 1.5fr 2fr 1.5fr auto; gap: 10px; align-items: end; }
+.list-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; margin: 6px 0 10px; }
+.list-filters .field { min-width: 150px; }
 .new-list label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); }
 .new-list input, .new-list select { color: var(--fg); }
 .list-index { list-style: none; margin: 0; padding: 0; }
@@ -714,6 +716,7 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
 .matchup-control-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 20px; }
 .matchup-control-row .field { flex: 0 1 340px; margin-bottom: 0; }
 .matchup-control-row .seg, .matchup-control-row .combat-checks { margin-bottom: 0; }
+.matchup-control-row .swap-lists { align-self: flex-end; margin: 0 -10px; font-size: 1.1rem; }
 .matchup-matrix-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .matchup-table-wrap { overflow: auto; max-height: 75vh; border: 1px solid var(--line); border-radius: var(--radius); }
 .matchup-table { border-collapse: separate; border-spacing: 0; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
@@ -751,3 +754,7 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
 .unit-opts-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
 .unit-opts-head h3 { margin: 0; font-size: 0.95rem; }
 .unit-opts-note { flex-basis: 100%; margin: 0; }
+.bonus-list { margin: 6px 0; padding-left: 18px; color: var(--muted); }
+.bonus-list li { padding: 1px 0; }
+.bonus-list .bonus-cond { list-style: none; margin-left: -18px; color: var(--fg); }
+.bonus-list .toggle { align-items: flex-start; }

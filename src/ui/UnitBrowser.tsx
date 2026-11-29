@@ -1,9 +1,10 @@
 import { listChapterAllies } from '../model/chapters.ts';
+import { allyRulesFor, copyLimit } from '../model/detachmentRules.ts';
 import { useMemo, useState } from 'react';
 import type { Datasheet } from '../shared/types.ts';
 import { datasheetChapter, type FactionIndex } from '../model/faction.ts';
 import type { ArmyList } from '../model/list.ts';
-import { grantedKeywords, listCopyLimit, listGrants, unitKeywords } from '../model/keywords.ts';
+import { grantedKeywords, listGrants, unitKeywords } from '../model/keywords.ts';
 import { BROWSER_GROUPS, browserGroupOf } from '../model/sections.ts';
 import { loadPref, savePref } from '../data/storage.ts';
 import { DatasheetView } from './DatasheetView.tsx';
@@ -55,6 +56,11 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
       if (!list.chapter) return true;
       const c = datasheetChapter(d, f.chapters);
       return !c || c === list.chapter || allyChapters.includes(c);
+    })
+    // Units only a detachment brings in (e.g. Brood Brothers) show once that detachment is chosen.
+    .filter((d) => {
+      const needs = allyRulesFor(f, d);
+      return !needs.length || needs.some((a) => list.detachmentIds.includes(a.detachment.id));
     })
     .filter((d) => !q || d.name.toLowerCase().includes(q) || d.keywords.some((k) => k.keyword.toLowerCase() === q))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -132,7 +138,7 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
             {open && <ul className="browser-list">
               {rows.map((d) => {
                 const n = counts.get(d.id) ?? 0;
-                const limit = listCopyLimit(grants, d);
+                const { limit } = copyLimit(list, f, grants, d);
                 const granted = grantedKeywords(grants, d);
                 const pts = fromPoints(d, ally);
                 return (

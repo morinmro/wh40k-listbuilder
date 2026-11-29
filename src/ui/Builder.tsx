@@ -40,7 +40,8 @@ export function Builder({ list, lists, index, onChange, onClose }: Props) {
   const [fs, setFs] = useState<FactionState>({ status: 'loading' });
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
-  const [combat, setCombat] = useState(false);
+  /** false: builder; true: Combat page; a uid: Combat page with that unit attacking. */
+  const [combat, setCombat] = useState<boolean | string>(false);
   const [matchup, setMatchup] = useState(false);
   // The right-hand column starts at the top whenever a different unit is selected.
   const sideRef = useRef<HTMLElement>(null);
@@ -84,8 +85,18 @@ export function Builder({ list, lists, index, onChange, onClose }: Props) {
   }
 
   if (printing) return <PrintView list={list} f={f} onClose={() => setPrinting(false)} />;
-  if (combat) return <CombatView list={list} f={f} index={index} onClose={() => setCombat(false)} />;
-  if (matchup) return <MatchupView list={list} f={f} lists={lists} index={index} onClose={() => setMatchup(false)} />;
+  if (combat)
+    return (
+      <CombatView
+        lists={lists}
+        listId={list.id}
+        index={index}
+        attackerUid={typeof combat === 'string' ? combat : undefined}
+        backLabel={list.name}
+        onClose={() => setCombat(false)}
+      />
+    );
+  if (matchup) return <MatchupView lists={lists} index={index} attackerId={list.id} backLabel={list.name} onClose={() => setMatchup(false)} />;
 
   const size = battleSize(list.battleSize);
   const points = listPoints(list, f);
@@ -152,6 +163,7 @@ export function Builder({ list, lists, index, onChange, onClose }: Props) {
               onChange((l) => removeUnit(l, uid));
               if (selectedUid === uid) setSelectedUid(null);
             }}
+            onCombat={(uid) => setCombat(uid)}
           />
         </section>
 

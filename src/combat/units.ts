@@ -2,7 +2,8 @@
  * Turns app data into combat engine inputs: an attacker's weapons from a list
  * unit's configured loadout (plus attached Leaders), and a target from any datasheet.
  */
-import type { Datasheet, WeaponProfile } from '../shared/types.ts';
+import type { Datasheet, Enhancement, WeaponProfile } from '../shared/types.ts';
+import { parseAttackBonuses, type AttackBonus } from './bonuses.ts';
 import type { ArmyList, ListUnit } from '../model/list.ts';
 import { modelCounts } from '../model/composition.ts';
 import { itemKey, partKeyMatches, unitLoadout, type Gear } from '../model/wargear.ts';
@@ -88,8 +89,13 @@ export function unitWeapons(ds: Datasheet, unit: ListUnit): AttackerWeapon[] {
 
 /** Weapon abilities that a datasheet or wargear ability gives the weapons of a unit. */
 export interface WeaponGrant {
-  /** 'led': while this model leads a unit; 'unit': this unit; 'bearer': the bearer's unit (wargear). */
-  scope: 'led' | 'unit' | 'bearer';
+  /**
+   * 'led': while this model (or the bearer) leads a unit; 'unit': this unit; 'bearer': the
+   * bearer's unit (wargear, enhancements); 'self': only this model's own weapons.
+   */
+  scope: 'led' | 'unit' | 'bearer' | 'self';
+  /** For 'self': whose weapons (the datasheet name, as `AttackerWeapon.unitName`). */
+  unitName?: string;
   /** Only while the unit contains this model or keyword. */
   contains?: string;
   /** null = every weapon. */
@@ -116,7 +122,7 @@ export function parseWeaponGrants(html: string): WeaponGrant[] {
     let m: RegExpExecArray | null;
     let t: string[] | null;
     if (
-      (m = /^While this (?:model|unit) is leading a unit(?: and contains (.+?))?, (?:models in that unit have a Move characteristic of \S+ and )?(?:(ranged|melee) )?weapons equipped by models in that unit have the (.+?) abilit(?:y|ies)\.?$/i.exec(s)) &&
+      (m = /^While (?:this model|this unit|the bearer) is leading a unit(?: and contains (.+?))?, (?:models in that unit have a Move characteristic of \S+ and )?(?:(ranged|melee) )?weapons equipped by models in that unit have the (.+?) abilit(?:y|ies)\.?$/i.exec(s)) &&
       (t = tokens(m[3]!))
     )
       out.push({ scope: 'led', ...contains(m[1]), kind: kindOf(m[2]), abilities: t });
@@ -126,6 +132,11 @@ export function parseWeaponGrants(html: string): WeaponGrant[] {
       out.push({ scope: 'unit', ...contains(m[1]), kind: kindOf(m[2]), abilities: t });
     else if ((m = /^(?:(ranged|melee) )?weapons equipped by models in the bearer's unit have the (.+?) abilit(?:y|ies)\.?$/i.exec(s)) && (t = tokens(m[2]!)))
       out.push({ scope: 'bearer', kind: kindOf(m[1]), abilities: t });
+    // The model's own weapons: "The bearer's ranged weapons have ...", "Melee weapons equipped by the bearer have ...".
+    else if ((m = /^(?:The bearer's|This model's) (?:(ranged|melee) )?weapons have the (.+?) abilit(?:y|ies)\.?$/i.exec(s)) && (t = tokens(m[2]!)))
+      out.push({ scope: 'self', kind: kindOf(m[1]), abilities: t });
+    else if ((m = /^(?:(ranged|melee) )?weapons equipped by (?:the bearer|this model) have the (.+?) abilit(?:y|ies)\.?$/i.exec(s)) && (t = tokens(m[2]!)))
+      out.push({ scope: 'self', kind: kindOf(m[1]), abilities: t });
   }
   return out;
 }
@@ -161,18 +172,45 @@ function carries(ds: Datasheet, unit: ListUnit, abilityName: string): boolean {
 }
 
 /** The weapon-ability grants that apply to a unit and its attached Leaders. */
-export function unitGrants(members: Member[]): AppliedGrant[] {
+/** Looks up an enhancement by id (a faction's enhancements). */
+export type EnhancementOf = (id: string) => Enhancement | undefined;
+
+export function unitGrants(members: Member[], enhancementOf?: EnhancementOf): AppliedGrant[] {
   const out: AppliedGrant[] = [];
   members.forEach((m, i) => {
     for (const a of m.ds.abilities) {
       const wargear = /^wargear/i.test(a.type);
       for (const g of parseWeaponGrants(a.descriptionHtml)) {
         if (g.scope === 'led' && i === 0) continue; // only while leading
-        if (g.scope === 'bearer' ? !wargear || !carries(m.ds, m.unit, a.name) : wargear) continue;
+        if (g.scope === 'bearer' ? !wargear || !carries(m.ds, m.unit, a.name) : wargear && g.scope !== 'self') continue;
+        if (g.scope === 'self' && wargear && !carries(m.ds, m.unit, a.name)) continue;
         if (g.contains && !unitContains(g.scope === 'led' ? [m] : members, g.contains)) continue;
-        out.push({ ...g, source: a.name, from: m.ds.name });
+        out.push({ ...g, ...(g.scope === 'self' ? { unitName: m.ds.name } : {}), source: a.name, from: m.ds.name });
       }
     }
+    // The model's enhancement: its weapons, its unit, or the unit it leads.
+    const e = m.unit.enhancementId ? enhancementOf?.(m.unit.enhancementId) : undefined;
+    if (e)
+      for (const g of parseWeaponGrants(e.descriptionHtml)) {
+        if (g.scope === 'unit' || (g.scope === 'led' && i === 0)) continue;
+        out.push({ ...g, ...(g.scope === 'self' ? { unitName: m.ds.name } : {}), source: e.name, from: m.ds.name });
+      }
+  });
+  return out;
+}
+
+/** Attack bonuses from the unit's and its Leaders' abilities, wargear and enhancements. */
+export function unitBonuses(members: Member[], enhancementOf?: EnhancementOf): AttackBonus[] {
+  const out: AttackBonus[] = [];
+  members.forEach((m, i) => {
+    const keep = (b: AttackBonus) => !(b.leading && i === 0);
+    for (const a of m.ds.abilities) {
+      const wargear = /^wargear/i.test(a.type);
+      if (wargear && !carries(m.ds, m.unit, a.name)) continue;
+      out.push(...parseAttackBonuses(a.descriptionHtml, m.ds.name, a.name, wargear ? 'bearer' : 'unit').filter(keep));
+    }
+    const e = m.unit.enhancementId ? enhancementOf?.(m.unit.enhancementId) : undefined;
+    if (e) out.push(...parseAttackBonuses(e.descriptionHtml, `${m.ds.name}'s enhancement`, e.name, 'bearer').filter(keep));
   });
   return out;
 }
@@ -190,7 +228,7 @@ const hasAbility =(html: string, token: string) => {
 export function withGrants(weapons: AttackerWeapon[], grants: WeaponGrant[]): AttackerWeapon[] {
   if (!grants.length) return weapons;
   return weapons.map((w) => {
-    const add = grants.filter((g) => !g.kind || g.kind === w.kind).flatMap((g) => g.abilities);
+    const add = grants.filter((g) => (!g.kind || g.kind === w.kind) && (!g.unitName || g.unitName === w.unitName)).flatMap((g) => g.abilities);
     if (!add.length) return w;
     return {
       ...w,
@@ -204,9 +242,9 @@ export function withGrants(weapons: AttackerWeapon[], grants: WeaponGrant[]): At
 }
 
 /** Every weapon of a unit and its attached Leaders, with abilities granted to them. */
-export function attackerWeapons(members: Member[]): { weapons: AttackerWeapon[]; grants: AppliedGrant[] } {
-  const grants = unitGrants(members);
-  return { weapons: withGrants(members.flatMap((m) => unitWeapons(m.ds, m.unit)), grants), grants };
+export function attackerWeapons(members: Member[], enhancementOf?: EnhancementOf): { weapons: AttackerWeapon[]; grants: AppliedGrant[]; bonuses: AttackBonus[] } {
+  const grants = unitGrants(members, enhancementOf);
+  return { weapons: withGrants(members.flatMap((m) => unitWeapons(m.ds, m.unit)), grants), grants, bonuses: unitBonuses(members, enhancementOf) };
 }
 
 /** A list unit plus any Leaders attached to it, as one attacker. */

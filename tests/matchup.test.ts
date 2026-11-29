@@ -4,7 +4,7 @@ import { FactionIndex } from '../src/model/faction.ts';
 import { newList, type ArmyList, type ListUnit } from '../src/model/list.ts';
 import { situation, type Target } from '../src/combat/engine.ts';
 import { armySummary, chooseWeapons, defendedTarget, entryOptions, expectedDamage, listAttackers, listTargets, matchJobs, pairSituation, pairing, runJob, type MatchCell, type MatchTarget } from '../src/combat/matchup.ts';
-import { applyAttackBonuses, bonusesFor, parseAttackBonuses } from '../src/combat/detachment.ts';
+import { applyAttackBonuses, bonusesFor, conditionKey, parseAttackBonuses } from '../src/combat/bonuses.ts';
 import { listUnitTarget, parseWargearDefence, parseWeaponGrants, toWeapon, unitGrants, withGrants, type AttackerWeapon } from '../src/combat/units.ts';
 
 // Synthetic fixtures only: no Games Workshop data.
@@ -184,6 +184,15 @@ describe('army summary', () => {
 describe('weapon abilities from unit and Leader abilities', () => {
   const ab = (name: string, descriptionHtml: string, type = 'Datasheet') => ({ line: 1, abilityId: '', name, descriptionHtml, type, parameter: '', model: '' });
 
+  it('reads enhancement wordings for the bearer’s own weapons and the unit it leads', () => {
+    expect(parseWeaponGrants('The bearer’s melee weapons have the [LETHAL HITS] and [LANCE] abilities.'))
+      .toEqual([{ scope: 'self', kind: 'Melee', abilities: ['LETHAL HITS', 'LANCE'] }]);
+    expect(parseWeaponGrants('Ranged weapons equipped by the bearer have the [IGNORES COVER] ability.'))
+      .toEqual([{ scope: 'self', kind: 'Ranged', abilities: ['IGNORES COVER'] }]);
+    expect(parseWeaponGrants('While the bearer is leading a unit, ranged weapons equipped by models in that unit have the [ASSAULT] ability.'))
+      .toEqual([{ scope: 'led', kind: 'Ranged', abilities: ['ASSAULT'] }]);
+  });
+
   it('reads leading, own-unit and wargear wordings, and skips conditional ones', () => {
     expect(parseWeaponGrants('While this model is leading a unit, ranged weapons equipped by models in that unit have the [SUSTAINED HITS 1] ability.'))
       .toEqual([{ scope: 'led', kind: 'Ranged', abilities: ['SUSTAINED HITS 1'] }]);
@@ -245,7 +254,7 @@ describe('detachment attack bonuses', () => {
 
   it('reads unit keywords, attack type, target restrictions and the effect', () => {
     expect(rule('Each time a model in a Trooper unit from your army makes a ranged attack that targets a visible unit (excluding MONSTERS and VEHICLES ), that attack has the [LETHAL HITS] ability.'))
-      .toEqual([{ detachment: 'Test Det', rule: 'Drill', unitKeywords: ['trooper'], kind: 'Ranged', target: 'non-monster/vehicle', ability: 'LETHAL HITS' }]);
+      .toEqual([{ source: 'Test Det', rule: 'Drill', unitKeywords: ['trooper'], kind: 'Ranged', target: 'non-monster/vehicle', ability: 'LETHAL HITS' }]);
     expect(rule('Each time a model in a Tank unit from your army makes a ranged attack that targets a visible MONSTER or VEHICLE unit, that attack has the [LETHAL HITS] ability.')[0])
       .toMatchObject({ unitKeywords: ['tank'], target: 'monster/vehicle' });
     expect(rule('Each time a model in a SEER or WARDEN unit from your army makes an attack, re-roll a Hit roll of 1.')[0])
@@ -254,13 +263,42 @@ describe('detachment attack bonuses', () => {
       .toMatchObject({ kind: null, target: null });
   });
 
-  it('skips rules that depend on a chosen unit, a doctrine or an unknown target condition', () => {
-    for (const s of [
-      'Each time a model in this unit makes an attack, add 1 to the Hit roll.',
-      'Each time a model in a Trooper unit from your army makes an attack: If the Iron Doctrine is active for that unit, re-roll a Hit roll of 1.',
-      'Each time a model in a Trooper unit from your army makes a ranged attack that targets the closest eligible unit, that attack has the [LETHAL HITS] ability.',
-    ])
-      expect(rule(s)).toEqual([]);
+  it('turns doctrines and target conditions it can’t check into conditions, and skips “this unit” in detachments', () => {
+    expect(rule('Each time a model in this unit makes an attack, add 1 to the Hit roll.')).toEqual([]);
+    expect(rule('Each time a model in a Trooper unit from your army makes an attack: If the Iron Doctrine is active for that unit, re-roll a Hit roll of 1.')[0])
+      .toMatchObject({ condition: 'the Iron Doctrine is active for that unit', rerollHits: 'ones' });
+    expect(rule('Each time a model in a Trooper unit from your army makes a ranged attack that targets the closest eligible unit, that attack has the [LETHAL HITS] ability.')[0])
+      .toMatchObject({ condition: 'the target is the closest eligible unit', target: null, ability: 'LETHAL HITS' });
+  });
+
+  it('reads unit, Leader, wargear and enhancement wordings', () => {
+    const unit = (s: string) => parseAttackBonuses(s, 'Squad', 'Drill', 'unit');
+    const bearer = (s: string) => parseAttackBonuses(s, 'Squad', 'Relic', 'bearer');
+    expect(unit('Each time a model in this unit makes an attack, re-roll a Hit roll of 1.')[0]).toMatchObject({ unitKeywords: [], rerollHits: 'ones' });
+    expect(unit('While this model is leading a unit, each time a model in that unit makes an attack, add 1 to the Hit roll.')[0])
+      .toMatchObject({ leading: true, hitMod: 1 });
+    expect(unit('While this model is leading a unit, each time a model in that unit makes an attack, you can re-roll the Wound roll.')[0])
+      .toMatchObject({ leading: true, rerollWounds: 'failed' });
+    // Two effects in one sentence; a condition before it.
+    expect(unit('While this unit is below its Starting Strength, each time a model in this unit makes a ranged attack that targets a MONSTER or VEHICLE unit, re-roll a Hit roll of 1 and re-roll a Wound roll of 1.'))
+      .toMatchObject([
+        { kind: 'Ranged', target: 'monster/vehicle', condition: 'this unit is below its Starting Strength', rerollHits: 'ones' },
+        { kind: 'Ranged', target: 'monster/vehicle', condition: 'this unit is below its Starting Strength', rerollWounds: 'ones' },
+      ]);
+    expect(unit('Each time a model in this unit makes a melee attack, if this unit made a Charge move this turn, add 1 to the Wound roll.')[0])
+      .toMatchObject({ kind: 'Melee', condition: 'this unit made a Charge move this turn', woundMod: 1 });
+    expect(unit('In your Shooting phase, each time a model in this unit makes an attack, add 1 to the Hit roll.')[0]).toMatchObject({ kind: 'Ranged', hitMod: 1 });
+    expect(bearer('Each time a model in the bearer’s unit makes an attack, re-roll a Hit roll of 1.')[0]).toMatchObject({ rerollHits: 'ones' });
+    expect(bearer('While the bearer is leading a unit, each time a model in that unit makes an attack, add 1 to the Wound roll.')[0]).toMatchObject({ leading: true, woundMod: 1 });
+    // "this unit" is the bearer's datasheet's wording, not a wargear one; Critical Wound effects aren't modelled.
+    expect(bearer('Each time a model in this unit makes an attack, add 1 to the Hit roll.')).toEqual([]);
+    expect(unit('Each time a model in this unit makes an attack, on a Critical Wound, that attack has the [PRECISION] ability.')).toEqual([]);
+  });
+
+  it('applies conditional bonuses only when ticked', () => {
+    const [b] = rule('Each time a model in a Trooper unit from your army makes an attack: If the Iron Doctrine is active for that unit, re-roll a Hit roll of 1.');
+    expect(bonusesFor([b!], new Set(['trooper']), 'shooting', tgt(4, 4))).toEqual([]);
+    expect(bonusesFor([b!], new Set(['trooper']), 'shooting', tgt(4, 4), new Set([conditionKey(b!)]))).toEqual([b]);
   });
 
   it('applies only to matching units, phases and targets', () => {

@@ -7,9 +7,10 @@ import {
 import { battleSize, DP_HARD_CAP } from './list.ts';
 import { datasheetChapter, type FactionIndex } from './faction.ts';
 import { detachmentChapter, listChapterAllies } from './chapters.ts';
+import { copyLimit, detachmentRuleProblems } from './detachmentRules.ts';
 import { listPoints, unitPoints, sizeChoices } from './points.ts';
 import { unitLoadout } from './wargear.ts';
-import { inactiveBattleline, listCopyLimit, listGrants, titleCase, unitKeywords } from './keywords.ts';
+import { inactiveBattleline, listGrants, titleCase, unitKeywords } from './keywords.ts';
 import {
   attachedLeaders, availableDispositions, canLead, combinedUnit, dpTotal, enhancementCopies,
   enhancementFits, leaderSetProblem, selectedDetachments,
@@ -82,12 +83,16 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
   for (const [id, n] of byDatasheet) {
     const ds = f.datasheets.get(id);
     if (!ds) continue;
-    const limit = listCopyLimit(grants, ds);
+    const { limit, extra, cap } = copyLimit(list, f, grants, ds);
     if (n > limit) {
       const inactive = inactiveBattleline(grants, ds);
       const why = ds.isEpicHero
         ? 'Epic Heroes are unique'
-        : limit === 6
+        : extra != null && limit === extra
+          ? `limit is ${extra} with your detachment`
+          : cap != null && limit === cap
+            ? `its datasheet allows ${cap}`
+          : limit === 6
           ? 'Battleline limit is 6'
           : inactive && n <= 6
             ? `limit is 3 (Battleline from ${inactive.detachment.name} ${inactive.reason})`
@@ -184,6 +189,12 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
 
   // ----- Allies -----
   validateAllies(list, f, add);
+  // Detachment list-building rules (allies they bring, copy limits, enhancement limits) and the Warlord rule.
+  for (const p of detachmentRuleProblems(list, f, (uid) => {
+    const u = list.units.find((x) => x.uid === uid);
+    return u ? unitPoints(list, u, f).total : 0;
+  }))
+    add(p.severity, p.code, p.message, p.unitUid);
 
   // ----- Keyword grants the player picks units for, and unit requirements -----
   for (const s of grants) {

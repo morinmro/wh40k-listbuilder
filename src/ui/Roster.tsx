@@ -22,12 +22,14 @@ interface Props {
   onSelect: (uid: string | null) => void;
   onDuplicate: (uid: string) => void;
   onRemove: (uid: string) => void;
+  /** Open the Combat page with this unit attacking. */
+  onCombat?: (uid: string) => void;
 }
 
 /** How long the Remove button stays armed after the first click. */
 const ARM_MS = 3000;
 
-export function Roster({ list, f, issues, selectedUid, onSelect, onDuplicate, onRemove }: Props) {
+export function Roster({ list, f, issues, selectedUid, onSelect, onDuplicate, onRemove, onCombat }: Props) {
   // Removing takes two clicks: the first arms the button, the second removes.
   const [armedUid, setArmedUid] = useState<string | null>(null);
   useEffect(() => {
@@ -82,6 +84,16 @@ export function Roster({ list, f, issues, selectedUid, onSelect, onDuplicate, on
                 return (
                   <li key={u.uid} className={`${selectedUid === u.uid ? 'selected' : ''} ${hasError ? 'has-error' : ''}`}>
                     <span className="roster-actions">
+                      {onCombat && (
+                        <button
+                          className="roster-act"
+                          title="Simulate this unit's attacks (with its Leaders, if attached)"
+                          aria-label={`Simulate attacks by ${ds?.name ?? 'unit'}`}
+                          onClick={() => onCombat(u.uid)}
+                        >
+                          ⚔
+                        </button>
+                      )}
                       <button
                         className="roster-act"
                         title="Duplicate this unit (size and wargear; not enhancement, Warlord or attachment)"

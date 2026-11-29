@@ -9,7 +9,7 @@ import { unitPoints } from '../model/points.ts';
 import { cardSignature } from '../export/cards.ts';
 import { diceMean, percentile, simulate, targetModels, weaponConfig, type SimResult, type Situation, type Target, type Weapon } from './engine.ts';
 import { attackerUnits, attackerWeapons, defaultCount, listUnitTarget, lowerKeywords, toWeapon, type AppliedGrant, type AttackerUnit, type AttackerWeapon } from './units.ts';
-import { applyAttackBonuses, bonusesFor, listAttackBonuses, type AttackBonus } from './detachment.ts';
+import { applyAttackBonuses, bonusesFor, listAttackBonuses, type AttackBonus } from './bonuses.ts';
 
 export type Phase = Situation['phase'];
 
@@ -191,7 +191,10 @@ export type AttackerOptions = Partial<
     | 'halfRange' | 'stationary' | 'charged' | 'skillMod' | 'hitMod' | 'woundMod' | 'attacksMod' | 'strengthMod' | 'apMod'
     | 'damageMod' | 'rerollHits' | 'rerollWounds' | 'critHitOn' | 'lethalHits' | 'sustainedHits' | 'devastatingWounds'
   >
->;
+> & {
+  /** Conditional ability bonuses ticked for this unit (keys from `conditionKey`). */
+  conditions?: string[];
+};
 
 /** Settings for one target unit: what happens to attacks against it. */
 export interface DefenderOptions {
@@ -218,7 +221,8 @@ const ADDED = ['skillMod', 'hitMod', 'woundMod', 'attacksMod', 'strengthMod', 'a
  */
 export function pairSituation(sit: Situation, a: AttackerOptions = {}, d: DefenderOptions = {}): Situation {
   const out: Situation = { ...sit };
-  for (const [k, v] of Object.entries(a)) if (v !== undefined && !(ADDED as readonly string[]).includes(k)) (out as unknown as Record<string, unknown>)[k] = v;
+  for (const [k, v] of Object.entries(a))
+    if (v !== undefined && k !== 'conditions' && !(ADDED as readonly string[]).includes(k)) (out as unknown as Record<string, unknown>)[k] = v;
   for (const k of ADDED) out[k] = sit[k] + ((a as Record<string, number | undefined>)[k] ?? 0) + ((d as Record<string, number | undefined>)[k] ?? 0);
   if (d.cover !== undefined) out.cover = d.cover;
   return out;
@@ -262,24 +266,32 @@ export interface MatchAttacker {
 }
 
 export function listAttackers(list: ArmyList, f: FactionIndex, combine = false, detachmentRules = true): MatchAttacker[] {
-  const bonuses = detachmentRules ? listAttackBonuses(list, f) : [];
+  const army = detachmentRules ? listAttackBonuses(list, f) : [];
   return unitGroups(list, f, combine).map((g) => {
     const members = g.units[0]!.members;
+    const { weapons, grants, bonuses } = attackerWeapons(members, (id) => f.enhancements.get(id));
     return {
       uid: g.units[0]!.uid,
       uids: g.units.map((u) => u.uid),
       label: g.label,
       copies: g.units.length,
-      ...attackerWeapons(members),
+      weapons,
+      grants,
       keywords: new Set(members.flatMap((m) => [...lowerKeywords(m.ds)])),
-      bonuses,
+      // The unit's own (abilities, wargear, enhancements), then its army's detachment rules.
+      bonuses: [...bonuses, ...army],
     };
   });
 }
 
 /** One attacker against one target: the weapons it uses and the situation, with detachment bonuses. */
-export function pairing(att: MatchAttacker, target: Target, sit: Situation): { weapons: Weapon[]; sit: Situation; bonuses: AttackBonus[] } {
-  const apply = bonusesFor(att.bonuses ?? [], att.keywords ?? new Set(), sit.phase, target);
+export function pairing(
+  att: MatchAttacker,
+  target: Target,
+  sit: Situation,
+  conditions: ReadonlySet<string> = new Set(),
+): { weapons: Weapon[]; sit: Situation; bonuses: AttackBonus[] } {
+  const apply = bonusesFor(att.bonuses ?? [], att.keywords ?? new Set(), sit.phase, target, conditions);
   const b = applyAttackBonuses(att.weapons, sit, apply);
   return { weapons: chooseWeapons(b.weapons, sit.phase, target, b.sit), sit: b.sit, bonuses: apply };
 }
@@ -291,10 +303,13 @@ export function optionedPairing(
   sit: Situation,
   attOpts: OptionsByUnit<AttackerOptions> = {},
   defOpts: OptionsByUnit<DefenderOptions> = {},
+  pageConditions: readonly string[] = [],
 ) {
+  const a = entryOptions(attOpts, att.uid, att.uids);
   const d = entryOptions(defOpts, tg.uid, tg.uids);
   const target = defendedTarget(tg.target, d);
-  return { ...pairing(att, target, pairSituation(sit, entryOptions(attOpts, att.uid, att.uids), d)), target };
+  const conditions = new Set([...pageConditions, ...(a.conditions ?? [])]);
+  return { ...pairing(att, target, pairSituation(sit, a, d), conditions), target };
 }
 
 const jobKey = (weapons: Weapon[], target: Target, sit: Situation) =>
@@ -306,11 +321,12 @@ export function matchJobs(
   sit: Situation,
   attOpts: OptionsByUnit<AttackerOptions> = {},
   defOpts: OptionsByUnit<DefenderOptions> = {},
+  pageConditions: readonly string[] = [],
 ): MatchJob[] {
   const jobs: MatchJob[] = [];
   attackers.forEach((att, a) =>
     targets.forEach((tg, t) => {
-      const p = optionedPairing(att, tg, sit, attOpts, defOpts);
+      const p = optionedPairing(att, tg, sit, attOpts, defOpts, pageConditions);
       jobs.push({ a, t, weapons: p.weapons, target: p.target, sit: p.sit, key: jobKey(p.weapons, p.target, p.sit) });
     }),
   );

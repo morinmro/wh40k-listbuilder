@@ -2,28 +2,32 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { DataIndex } from '../shared/types.ts';
 import type { ArmyList } from '../model/list.ts';
 import type { FactionIndex } from '../model/faction.ts';
-import { loadFactionIndex } from '../data/load.ts';
 import { listPoints } from '../model/points.ts';
 import { DEFAULT_SITUATION, type Situation } from '../combat/engine.ts';
 import {
   MATCH_TRIALS, armySummary, entryOptions, listAttackers, listTargets, matchJobs, optionedPairing, pointsRemoved, woundShare,
   type AttackerOptions, type DefenderOptions, type MatchCell, type MatchJob, type MatchTarget, type OptionsByUnit, type Phase,
 } from '../combat/matchup.ts';
-import { Check, Mod, RerollSelect } from './controls.tsx';
+import { BonusList, Check, ListSelect, Mod, RerollSelect } from './controls.tsx';
 import { grantText } from '../combat/units.ts';
-import { bonusText } from '../combat/detachment.ts';
+import { bonusText, listAttackBonuses, type AttackBonus } from '../combat/bonuses.ts';
 import { isObject, useSaved } from './useSaved.ts';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
+import { useFactionIndex } from './useFactionIndex.ts';
 
 interface Props {
-  list: ArmyList;
-  f: FactionIndex;
   lists: ArmyList[];
   index: DataIndex;
+  /** Opened from a list: it attacks first. */
+  attackerId?: string;
+  /** Where the back button goes ("Lists", or the list's name). */
+  backLabel: string;
   onClose: () => void;
 }
 
 type Metric = 'wounds' | 'models' | 'destroy';
+
+
 type PerPhase<T> = Partial<Record<Phase, OptionsByUnit<T>>>;
 /** Shared empty value, so an unset phase doesn't make a new object (and new jobs) each render. */
 const NO_OPTIONS: OptionsByUnit<never> = {};
@@ -37,12 +41,30 @@ const ptsText = (t: MatchTarget) => {
 };
 const num = (v: number) => (Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
 
-export function MatchupView({ list, f, lists, index, onClose }: Props) {
-  const useField = useSaved(`matchup:${list.id}`);
-  const others = lists.filter((l) => l.units.length);
-  const [savedOpp, setOppId] = useField('opponent', '');
-  const opponent = others.find((l) => l.id === savedOpp) ?? others.find((l) => l.id !== list.id) ?? others[0] ?? null;
+export function MatchupView({ lists, index, attackerId: openWith, backLabel, onClose }: Props) {
+  const useField = useSaved('matchup');
+  const usable = lists.filter((l) => l.units.length);
   const factionName = (id: string) => index.factions.find((x) => x.id === id)?.name ?? id;
+  // The two lists: chosen in drop-downs, remembered; opened from a list, it attacks.
+  const [savedAtt, setAttId] = useField('attackerList', '');
+  const [savedDef, setDefId] = useField('defenderList', '');
+  // Until the saved choice catches up, the list it was opened from attacks.
+  const opening = useRef(openWith);
+  useEffect(() => {
+    if (!openWith) return;
+    // The list it was opened from was the defender: the previous attacker defends instead.
+    if (savedDef === openWith && savedAtt && savedAtt !== openWith) setDefId(savedAtt);
+    setAttId(openWith);
+    opening.current = undefined;
+    // Only when opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openWith]);
+  const attList = usable.find((l) => l.id === (opening.current ?? savedAtt)) ?? usable[0] ?? null;
+  const defList = usable.find((l) => l.id === savedDef) ?? usable.find((l) => l.id !== attList?.id) ?? attList;
+  const swap = () => {
+    setAttId(defList?.id ?? '');
+    setDefId(attList?.id ?? '');
+  };
 
   const [phase, setPhase] = useField<Phase>('phase', 'shooting', (v) => v === 'shooting' || v === 'fight');
   const [halfRange, setHalfRange] = useField('halfRange', false);
@@ -51,8 +73,8 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   const [charged, setCharged] = useField('charged', false);
   const [combine, setCombine] = useField('combine', true);
   const [detRules, setDetRules] = useField('detachmentRules', true);
-  /** False: this list attacks the opponent. True: the opponent attacks this list. */
-  const [swapped, setSwapped] = useField('swapped', false);
+  /** Conditional detachment rules ticked for the whole attacking army (keys from `conditionKey`). */
+  const [pageConditions, setPageConditions] = useField<string[]>('detachmentConditions', [], Array.isArray);
   const [metric, setMetric] = useField<Metric>('metric', 'wounds', (v) => v === 'wounds' || v === 'models' || v === 'destroy');
   // Per-unit options, per phase, by unit uid (combined entries write all their units).
   const [attOptsAll, setAttOptsAll] = useField<PerPhase<AttackerOptions>>('attackerOptions', {}, isObject);
@@ -75,32 +97,23 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
     [phase, halfRange, stationary, cover, charged],
   );
 
-  // The opponent's faction data (for its datasheets and points).
-  const [oppF, setOppF] = useState<FactionIndex | null>(null);
-  useEffect(() => {
-    let live = true;
-    setOppF(null);
-    if (opponent) loadFactionIndex(opponent.factionId).then((x) => live && setOppF(x)).catch(() => live && setOppF(null));
-    return () => {
-      live = false;
-    };
-  }, [opponent?.factionId]);
+  // Each list's faction data (for its datasheets and points).
+  const attF = useFactionIndex(attList?.factionId);
+  const defF = useFactionIndex(defList?.factionId);
 
   const attackers = useMemo(
-    () => (swapped ? (opponent && oppF ? listAttackers(opponent, oppF, combine, detRules) : []) : listAttackers(list, f, combine, detRules)),
-    [swapped, list, f, opponent, oppF, combine, detRules],
+    () => (attList && attF ? listAttackers(attList, attF, combine, detRules) : []),
+    [attList, attF, combine, detRules],
   );
-  const targets = useMemo(
-    () => (swapped ? listTargets(list, f, combine) : opponent && oppF ? listTargets(opponent, oppF, combine) : []),
-    [swapped, list, f, opponent, oppF, combine],
-  );
-  const sides = [
-    { name: list.name, points: listPoints(list, f) },
-    { name: opponent?.name ?? '—', points: opponent && oppF ? listPoints(opponent, oppF) : null },
-  ];
-  const [attSide, defSide] = swapped ? [sides[1]!, sides[0]!] : [sides[0]!, sides[1]!];
+  const targets = useMemo(() => (defList && defF ? listTargets(defList, defF, combine) : []), [defList, defF, combine]);
+  const side = (l: ArmyList | null, lf: FactionIndex | null) => ({ name: l?.name ?? '—', points: l && lf ? listPoints(l, lf) : null });
+  const attSide = side(attList, attF);
+  const defSide = side(defList, defF);
   const sideText = (x: { name: string; points: number | null }) => (x.points == null ? '' : ` (${x.points} pts)`);
-  const jobs = useMemo(() => matchJobs(attackers, targets, sit, attOpts, defOpts), [attackers, targets, sit, attOpts, defOpts]);
+  const jobs = useMemo(
+    () => matchJobs(attackers, targets, sit, attOpts, defOpts, pageConditions),
+    [attackers, targets, sit, attOpts, defOpts, pageConditions],
+  );
 
   // Run each pairing in a background worker; results fill in as they arrive. Pairings
   // whose inputs haven't changed reuse their earlier result, so changing one unit's
@@ -158,7 +171,7 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   const summary = complete ? armySummary(attackers, targets, cell) : null;
   const copyLabel = (tg: MatchTarget, copy: number) => (tg.copies > 1 ? `${tg.label.replace(/ ×d+$/, '')} (unit ${copy + 1} of ${tg.copies})` : tg.label);
   const [selected, setSelected] = useState<{ a: number; t: number } | null>(null);
-  useEffect(() => setSelected(null), [opponent?.id, phase, combine, swapped]);
+  useEffect(() => setSelected(null), [attList?.id, defList?.id, phase, combine]);
 
   const bestTargets = attackers.map((att, a) => ({
     att,
@@ -180,10 +193,15 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   const sel = selected && cell(selected.a, selected.t);
   const selAtt = selected ? attackers[selected.a] : undefined;
   const selTg = selected ? targets[selected.t] : undefined;
-  const selPair = selAtt && selTg ? optionedPairing(selAtt, selTg, sit, attOpts, defOpts) : null;
+  const selPair = selAtt && selTg ? optionedPairing(selAtt, selTg, sit, attOpts, defOpts, pageConditions) : null;
   const selWeapons = selPair?.weapons ?? [];
   /** Detachment attack bonuses the attacking list has (whichever units they apply to). */
-  const sideBonuses = attackers[0]?.bonuses ?? [];
+  const sideBonuses: AttackBonus[] = useMemo(() => {
+    const kind = phase === 'fight' ? 'Melee' : 'Ranged';
+    return detRules && attList && attF ? listAttackBonuses(attList, attF).filter((b) => !b.kind || b.kind === kind) : [];
+  }, [attList, attF, detRules, phase]);
+  const pageTicked = useMemo(() => new Set(pageConditions), [pageConditions]);
+  const togglePage = (k: string, on: boolean) => setPageConditions((cur) => (on ? [...new Set([...cur, k])] : cur.filter((x) => x !== k)));
   const selGrants = (selAtt?.grants ?? []).filter((g) => !g.kind || g.kind === (phase === 'fight' ? 'Melee' : 'Ranged'));
   const phaseWord = phase === 'fight' ? 'melee' : 'ranged';
   const hasAtt = (x: { uid: string; uids?: string[] }) => Object.keys(entryOptions(attOpts, x.uid, x.uids)).length > 0;
@@ -196,7 +214,7 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
   return (
     <div className="combat-page">
       <header className="builder-head">
-        <button className="ghost" onClick={onClose} title="Back to the list">← {list.name}</button>
+        <button className="ghost" onClick={onClose} title="Back">← {backLabel}</button>
         <h1 className="combat-title">List vs List</h1>
         <span className="spacer" />
         <ThemeSwitcher />
@@ -205,24 +223,9 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
       <div className="matchup">
         <section className="card matchup-controls">
           <div className="matchup-control-row">
-            <label className="field">
-              Opponent
-              <select value={opponent?.id ?? ''} disabled={!others.length} onChange={(e) => setOppId(e.target.value)}>
-                {!others.length && <option>No lists with units</option>}
-                {others.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name} · {factionName(l.factionId)}{l.id === list.id ? ' (this list)' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <div className="seg" role="radiogroup" aria-label="Attacking">
-              {([[false, 'This list attacks'], [true, 'Opponent attacks']] as const).map(([v, text]) => (
-                <button key={text} role="radio" aria-checked={swapped === v} className={swapped === v ? 'on' : ''} onClick={() => setSwapped(v)}>
-                  {text}
-                </button>
-              ))}
-            </div>
+            <ListSelect label="Attacker" lists={usable} value={attList?.id} factionName={factionName} set={setAttId} />
+            <button className="ghost swap-lists" onClick={swap} disabled={!attList || !defList} title="Swap attacker and defender" aria-label="Swap attacker and defender">⇄</button>
+            <ListSelect label="Defender" lists={usable} value={defList?.id} factionName={factionName} set={setDefId} />
             <div className="seg" role="radiogroup" aria-label="Phase">
               {(['shooting', 'fight'] as const).map((ph) => (
                 <button key={ph} role="radio" aria-checked={phase === ph} className={phase === ph ? 'on' : ''} onClick={() => setPhase(ph)}>
@@ -244,11 +247,7 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
               <Check label="Detachment rules" v={detRules} set={setDetRules} />
             </div>
           </div>
-          {detRules && sideBonuses.length > 0 && (
-            <ul className="matchup-bonuses muted small">
-              {sideBonuses.map((b, i) => <li key={i}>{bonusText(b)}</li>)}
-            </ul>
-          )}
+          {sideBonuses.length > 0 && <BonusList bonuses={sideBonuses} ticked={pageTicked} toggle={togglePage} />}
           <p className="muted small">
             Every unit of <b>{attSide.name}</b>{sideText(attSide)} attacks every unit of <b>{defSide.name}</b>{sideText(defSide)}, {MATCH_TRIALS.toLocaleString()} simulated
             attacks each. Shooting uses every ranged weapon (pistols only on models with no other gun) in its best mode for each
@@ -276,10 +275,10 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
               ))}
             </div>
           </div>
-          {!opponent ? (
-            <p className="muted">Make another list with units to compare against.</p>
-          ) : !oppF ? (
-            <p className="muted">Loading {factionName(opponent.factionId)}…</p>
+          {!attList || !defList ? (
+            <p className="muted">Make a list with units to compare.</p>
+          ) : !attF || !defF ? (
+            <p className="muted">Loading…</p>
           ) : !attackers.length || !targets.length ? (
             <p className="muted">Both lists need units.</p>
           ) : (
@@ -292,6 +291,7 @@ export function MatchupView({ list, f, lists, index, onClose }: Props) {
                   page={sit}
                   v={entryOptions(attOpts, editAtt.uid, editAtt.uids)}
                   set={(next) => writeOpts(setAttOptsAll, editAtt.uids ?? [editAtt.uid], next)}
+                  bonuses={(editAtt.bonuses ?? []).filter((b) => !b.unitKeywords.length && (!b.kind || b.kind === (phase === 'fight' ? 'Melee' : 'Ranged')))}
                   onClose={() => setEditing(null)}
                 />
               )}
@@ -527,8 +527,13 @@ function PanelHead({ title, copies, onReset, onClose, any }: { title: string; co
   );
 }
 
-function AttackerPanel({ label, copies, phase, page, v, set, onClose }: PanelProps<AttackerOptions>) {
+function AttackerPanel({ label, copies, phase, page, v, set, onClose, bonuses }: PanelProps<AttackerOptions> & { bonuses: AttackBonus[] }) {
   const up = <K extends keyof AttackerOptions>(k: K, value: AttackerOptions[K], dflt: unknown) => set(patchOpts(v, k, value, dflt));
+  const ticked = new Set(v.conditions ?? []);
+  const toggle = (k: string, on: boolean) => {
+    const next = on ? [...new Set([...(v.conditions ?? []), k])] : (v.conditions ?? []).filter((x) => x !== k);
+    up('conditions', next.length ? next : undefined, undefined);
+  };
   const mod = (k: 'skillMod' | 'hitMod' | 'woundMod' | 'attacksMod' | 'strengthMod' | 'apMod' | 'damageMod') => ({
     v: v[k] ?? 0,
     set: (n: number) => up(k, n, 0),
@@ -554,6 +559,12 @@ function AttackerPanel({ label, copies, phase, page, v, set, onClose }: PanelPro
         <Check label="Lethal Hits" hint="all weapons" v={v.lethalHits ?? false} set={(b) => up('lethalHits', b, false)} />
         <Check label="Devastating Wounds" hint="all weapons" v={v.devastatingWounds ?? false} set={(b) => up('devastatingWounds', b, false)} />
       </div>
+      {bonuses.length > 0 && (
+        <>
+          <p className="muted small unit-opts-sub">From its abilities, wargear and enhancements (applied automatically; tick conditions that hold):</p>
+          <BonusList bonuses={bonuses} ticked={ticked} toggle={toggle} />
+        </>
+      )}
       <div className="combat-mods">
         <RerollSelect label="Re-roll hits" v={v.rerollHits ?? 'none'} set={(r) => up('rerollHits', r, 'none')} />
         <RerollSelect label="Re-roll wounds" v={v.rerollWounds ?? 'none'} set={(r) => up('rerollWounds', r, 'none')} />
