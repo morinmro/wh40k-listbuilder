@@ -98,7 +98,8 @@ Theme ids are listed in `src/theme.ts`. Reload the app after editing the file.
 
 **Combat** (on the home page, or in the builder header) opens a page that simulates one unit
 attacking any unit from any faction (10,000 simulated attacks per change). The ⚔ button on a unit in the roster opens
-it with that unit (and its attached Leaders) attacking.
+it with that unit (and its attached Leaders) attacking. Settings are remembered; **Reset** in the
+header returns them all to their defaults.
 
 - **Attacker**: **From a list**: pick any saved list, then one of its units (opened from a list,
   that list is chosen), with its configured wargear, enhancement and any
@@ -135,7 +136,8 @@ auras aren't read yet: set them with the modifiers.
 
 **List vs List** (on the home page, or in the builder header next to Combat) simulates every
 unit of the **Attacker** list attacking every unit of the **Defender** list, both chosen from your
-saved lists, in the Shooting or Fight phase. Opened from a list, that list attacks first:
+saved lists, in the Shooting or Fight phase. Opened from a list, that list attacks first. Settings
+are remembered; **Reset** in the header returns them all (per-unit options included) to defaults:
 
 - **Matrix**: the attacker's units down the side, the defender's across the top. Each cell shows the
   average share of the target's wounds lost, the average number of its models destroyed, or

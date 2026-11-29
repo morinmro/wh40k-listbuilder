@@ -66,7 +66,12 @@ const UNIT_LINE = /^(.+?)\s*(?:\(\s*([\d,]+)\s*(?:Points?|pts)\s*\)|([\d,]+)\s*(
 const BULLET = /^[•·*-]\s*/;
 const SUB_BULLET = /^[◦○∘]\s*/;
 const COUNT = /^(\d+)\s*[x×]\s*(.+)$/i;
-const isSectionHeader = (s: string) => /^[A-Z][A-Z &'-]+$/.test(s) && s.length > 3;
+const isSectionHeader = (s: string) => (/^[A-Z][A-Z &'-]+$/.test(s) && s.length > 3) || /^Attached Units$/i.test(s);
+/**
+ * "Nullstone Field Generator (Aura)" -> "Nullstone Field Generator": one-word tags only, as
+ * some model names end in brackets ("Kill Team Terminator (Garran Branatar)").
+ */
+const itemName = (s: string) => clean(s).replace(/\s*\([A-Za-z]+\)$/, '');
 const num = (s: string | undefined) => (s ? Number(s.replace(/,/g, '')) : null);
 
 export function parseListText(text: string): ParsedList {
@@ -99,7 +104,7 @@ export function parseListText(text: string): ParsedList {
     }
     if (SUB_BULLET.test(line)) {
       const m = COUNT.exec(line.replace(SUB_BULLET, ''));
-      if (pending) pending.gear.push(m ? { n: Number(m[1]), name: clean(m[2]!) } : { n: 1, name: line.replace(SUB_BULLET, '') });
+      if (pending) pending.gear.push(m ? { n: Number(m[1]), name: itemName(m[2]!) } : { n: 1, name: itemName(line.replace(SUB_BULLET, '')) });
       return;
     }
     if (BULLET.test(line) && unit) {
@@ -110,7 +115,7 @@ export function parseListText(text: string): ParsedList {
       else if ((m = /^(?:Enhancements?|Upgrades?):\s*(.+?)(?:\s*\((?:Upgrade|Enhancement)\))?$/i.exec(body))) unit.enhancement = m[1]!;
       else if ((m = COUNT.exec(body))) {
         flush();
-        pending = { n: Number(m[1]), name: clean(m[2]!), gear: [] };
+        pending = { n: Number(m[1]), name: itemName(m[2]!), gear: [] };
       } else {
         flush();
         unit.gear.push({ n: 1, name: body });
@@ -118,6 +123,13 @@ export function parseListText(text: string): ParsedList {
       return;
     }
     let m: RegExpExecArray | null;
+    // Newer exports put only a group's first item after a bullet; the rest follow on lines
+    // of their own ("• 1x Close combat weapon" / "1x Relic gauss blaster").
+    if (unit && (m = COUNT.exec(line))) {
+      flush();
+      unit.gear.push({ n: Number(m[1]), name: itemName(m[2]!) });
+      return;
+    }
     if ((m = /^Attached unit\s+(\d+)$/i.exec(line))) {
       flush();
       started = true;
@@ -128,7 +140,7 @@ export function parseListText(text: string): ParsedList {
     if (isSectionHeader(line)) {
       flush();
       started = true;
-      if (!/^ATTACHED UNITS$/.test(line)) group = null;
+      if (!/^ATTACHED UNITS$/i.test(line)) group = null;
       unit = null;
       return;
     }
@@ -234,7 +246,9 @@ function loadoutDistance(ds: Datasheet, unit: ListUnit, p: ParsedUnit): number {
   const lo = unitLoadout(ds, unit);
   const allText = tally([...p.gear, ...p.models.flatMap((m) => m.gear)]);
   let d = tallyDiff(allText, gearTally(lo.unitGear, ...lo.parts.map((x) => x.gear))) * 4;
-  for (const m of p.models) {
+  // Per model type only where the text lists that model's own gear (newer exports list it
+  // after the model, not under it).
+  for (const m of p.models.filter((x) => x.gear.length)) {
     const part = matchPart(lo.parts, (x) => x.name, m.name);
     if (part) d += tallyDiff(tally(m.gear), gearTally(part.gear));
   }
@@ -282,6 +296,36 @@ function fitWargear(ds: Datasheet, unit: ListUnit, p: ParsedUnit): number {
           best = d;
           bestMove = wargear;
         }
+      }
+    }
+    // No single change helps: try moving one taker from one option to another (e.g. a
+    // Scout from "shotgun" to "missile launcher", which are separate options).
+    if (!bestMove) {
+      for (const a of opts) {
+        const ka = String(a.line);
+        const ca = unit.wargear[ka];
+        if (!ca) continue;
+        ca.forEach((n, i) => {
+          if (!n) return;
+          for (const b of opts) {
+            if (b === a) continue;
+            const kb = String(b.line);
+            const cb = unit.wargear[kb] ?? b.choices.map(() => 0);
+            b.choices.forEach((_, j) => {
+              const na = [...ca];
+              na[i] = n - 1;
+              const nb = [...cb];
+              nb[j] = (nb[j] ?? 0) + 1;
+              const wargear = { ...unit.wargear, [ka]: na, [kb]: nb };
+              if (na.every((x) => x === 0)) delete wargear[ka];
+              const d = loadoutDistance(ds, { ...unit, wargear }, p);
+              if (d < best) {
+                best = d;
+                bestMove = wargear;
+              }
+            });
+          }
+        });
       }
     }
     if (!bestMove) break;
@@ -344,11 +388,15 @@ function buildUnit(list: ArmyList, f: FactionIndex, ds: Datasheet, parsed: Parse
   // "• 4x Hastarii Fusilier" with no gear under it is a model of this datasheet, not gear.
   const names = ds.compositions.flat().map((c) => c.name);
   const isModel = (it: ParsedItem) => names.some((n) => itemKey(n) === itemKey(it.name)) && !ds.weapons.some((w) => itemKey(w.name) === itemKey(it.name));
-  const p: ParsedUnit = {
-    ...parsed,
-    gear: parsed.gear.filter((g) => !isModel(g)),
-    models: [...parsed.models, ...parsed.gear.filter(isModel).map((g) => ({ ...g, gear: [] }))],
-  };
+  // Newer exports list a model's gear after it rather than under it: gear that follows a
+  // model line belongs to that model; gear before any model line is the unit's.
+  const unitGear: ParsedItem[] = [];
+  const extraModels: ParsedModel[] = [];
+  for (const g of parsed.gear) {
+    if (isModel(g)) extraModels.push({ ...g, gear: [] });
+    else (extraModels.at(-1)?.gear ?? unitGear).push(g);
+  }
+  const p: ParsedUnit = { ...parsed, gear: unitGear, models: [...parsed.models, ...extraModels] };
 
   const counted = p.models.reduce((s, m) => s + m.n, 0);
   const sizes = sizeChoices(ds, null);

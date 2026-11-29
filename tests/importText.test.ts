@@ -159,6 +159,75 @@ describe('building the list', () => {
     ]);
   });
 
+  it('reads the newer layout: items after a bullet on their own lines, title-case headers', () => {
+    const NEWER = `Muster (395 points)
+Test Legion
+Iron and Fire, and Second Wave (2 Detachment Points)
+Strike Hard
+Strike Force (2000 points)
+Attached Units
+Attached Unit 1
+Field Captain 75 points
+• Attached as: Leader (Character)
+• Warlord
+• 1x Pistol
+1x Sword (Relic)
+• Enhancement: Glow Sword
+Line Squad 95 points
+• Attached as: Bodyguard
+• 1x Squad Boss
+• 1x Blade
+1x Plasma Pistol
+• 9x Trooper
+• 9x Knife
+7x Rifle
+1x Flamer
+1x Melta
+OTHER DATASHEETS
+Walker 120 points
+• 1x Doom Blaster
+1x Stomp
+Exported with Some App`;
+    const r = buildImportedList(parseListText(NEWER), f);
+    expect(r.notes).toEqual([]);
+    const [cap, sq, walker] = r.list.units;
+    expect([cap!.attachedToUid, cap!.isWarlord, cap!.enhancementId]).toEqual([sq!.uid, true, 'e1']);
+    expect([sq!.models, sq!.wargear]).toEqual([10, { 1: [0, 1], 2: [1, 1] }]);
+    expect(walker!.wargear).toEqual({ 1: [1] });
+  });
+
+  it('gives gear after a model line to that model, and moves takers between options', () => {
+    const parts = ['Scout Boss', 'Scouts'];
+    const scouts = ds({
+      id: 'sc', name: 'Recon Squad', points: pts([5, 65]),
+      compositions: [[{ line: 1, min: 1, max: 1, name: 'Scout Boss' }, { line: 2, min: 4, max: 4, name: 'Scouts' }]],
+      loadoutHtml: 'Every model is equipped with: pistol; rifle.',
+      wargearOptions: [
+        opt(1, 'The Scout Boss can have their rifle replaced with 1 shotgun.', parts),
+        opt(2, 'Any number of Scout models can each have their rifle replaced with 1 shotgun.', parts),
+        opt(3, `For every 5 models in this unit, 1 Scout model can have their rifle replaced with one of the following:${ul('1 heavy gun', '1 rocket launcher')}`, parts),
+      ],
+    });
+    const g = new FactionIndex({ ...data, datasheets: [scouts] });
+    const text = `Recon (65 points)
+Test Legion
+Iron and Fire (1 Detachment Point)
+Hold Fast
+Incursion (1000 points)
+OTHER DATASHEETS
+Recon Squad 65 points
+• 1x Scout Boss
+• 1x Pistol
+1x Shotgun
+• 4x Scout
+• 4x Pistol
+1x Rocket Launcher
+3x Shotgun`;
+    const r = buildImportedList(parseListText(text), g);
+    expect(r.notes).toEqual([]);
+    expect(r.list.units[0]!.wargear).toEqual({ 1: [1], 2: [3], 3: [0, 1] });
+  });
+
   it('reads back its own export', () => {
     const own: ArmyList = { ...newList('X', 'Round trip'), detachmentIds: ['d1'], disposition: 'Hold Fast' };
     const u = (datasheetId: string, models: number, extra: Partial<ListUnit> = {}): ListUnit => ({

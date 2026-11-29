@@ -9,6 +9,7 @@ import { attackerUnits, attackerWeapons, buildTarget, defaultCount, grantText, l
 import { applyAttackBonuses, bonusesFor, listAttackBonuses } from '../combat/bonuses.ts';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 import { useFactionIndex } from './useFactionIndex.ts';
+import { useResettable } from './useResettable.ts';
 
 interface Props {
   lists: ArmyList[];
@@ -45,7 +46,13 @@ const num = (v: number) => (Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
 
 const isNumOrNull = (v: unknown) => v === null || typeof v === 'number';
 
-export function CombatView({ lists, listId: openList, index, attackerUid: openOn, backLabel, onClose }: Props) {
+/** The Combat calculator, with a Reset that returns every setting to its default. */
+export function CombatView(props: Props) {
+  const { key, reset } = useResettable('combat');
+  return <CombatPage key={key} {...props} onReset={reset} />;
+}
+
+function CombatPage({ lists, listId: openList, index, attackerUid: openOn, backLabel, onClose, onReset }: Props & { onReset: () => void }) {
   const useField = useSaved('combat');
   const factionName = (id: string) => index.factions.find((x) => x.id === id)?.name ?? id;
   // The attacking list: chosen in a drop-down, remembered; opened from a list, that one.
@@ -227,6 +234,7 @@ export function CombatView({ lists, listId: openList, index, attackerUid: openOn
         <button className="ghost" onClick={onClose} title="Back">← {backLabel}</button>
         <h1 className="combat-title">Combat</h1>
         <span className="spacer" />
+        <button className="ghost" onClick={onReset} title="Return every setting on this page to its default">Reset</button>
         <ThemeSwitcher />
       </header>
 

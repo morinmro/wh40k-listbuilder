@@ -106,9 +106,13 @@ export function parseAttackBonuses(html: string, source: string, rule: string, s
     // Whose attacks: the scope decides which wordings are understood.
     const leading = pre && /^While (?:this model|the bearer) is leading a unit$/i.test(pre);
     if (scope === 'army') {
+      // "a <KEYWORD> unit from your army", or "While a <KEYWORD> unit from your army is affected
+      // by an Order, each time a model in that unit ..." (the state becomes the condition).
       const k = /^an? (.+?) unit from your army$/i.exec(who);
-      if (!k) continue;
-      unitKeywords = k[1]!.split(/\s+or\s+/i).map((x) => x.trim().toLowerCase());
+      const w = !k && /^that unit$/i.test(who) && pre ? /^While an? (.+?) unit from your army ((?:is|has|was)\b.+)$/i.exec(pre) : null;
+      if (!k && !w) continue;
+      unitKeywords = (k ?? w)![1]!.split(/\s+or\s+/i).map((x) => x.trim().toLowerCase());
+      if (w) pre = `While the unit ${w[2]}`;
     } else if (/^that unit$/i.test(who)) {
       if (!leading) continue;
       pre = undefined;

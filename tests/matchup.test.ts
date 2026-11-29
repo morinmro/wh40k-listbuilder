@@ -271,6 +271,11 @@ describe('detachment attack bonuses', () => {
       .toMatchObject({ condition: 'the target is the closest eligible unit', target: null, ability: 'LETHAL HITS' });
   });
 
+  it('reads "While a KEYWORD unit from your army is …, each time a model in that unit …" as a condition', () => {
+    expect(rule('While a TROOPER unit from your army is affected by a Command, each time a model in that unit makes an attack, re-roll a Hit roll of 1.'))
+      .toMatchObject([{ unitKeywords: ['trooper'], condition: 'the unit is affected by a Command', rerollHits: 'ones' }]);
+  });
+
   it('reads unit, Leader, wargear and enhancement wordings', () => {
     const unit = (s: string) => parseAttackBonuses(s, 'Squad', 'Drill', 'unit');
     const bearer = (s: string) => parseAttackBonuses(s, 'Squad', 'Relic', 'bearer');

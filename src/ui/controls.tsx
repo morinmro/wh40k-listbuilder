@@ -43,11 +43,13 @@ export function Mod({ label, hint, v, set }: { label: string; hint?: string; v: 
  * Attack bonuses from rules text: ones that always apply as plain lines, conditional ones
  * as boxes to tick when their condition holds.
  */
-export function BonusList({ bonuses, ticked, toggle, empty }: {
+export function BonusList({ bonuses, ticked, toggle, empty, locked }: {
   bonuses: AttackBonus[];
   ticked: ReadonlySet<string>;
   toggle: (key: string, on: boolean) => void;
   empty?: string;
+  /** Conditions already ticked elsewhere (for the whole army): shown ticked, not changeable here. */
+  locked?: ReadonlySet<string>;
 }) {
   const always = bonuses.filter((b) => !b.condition);
   const seen = new Set<string>();
@@ -61,9 +63,9 @@ export function BonusList({ bonuses, ticked, toggle, empty }: {
         return (
           <li key={k} className="bonus-cond">
             <label className="toggle">
-              <input type="checkbox" checked={ticked.has(k)} onChange={(e) => toggle(k, e.target.checked)} />
+              <input type="checkbox" checked={ticked.has(k) || !!locked?.has(k)} disabled={!!locked?.has(k)} onChange={(e) => toggle(k, e.target.checked)} />
               <span>
-                If {b.condition}: {bonusEffectText(b)} <span className="muted">({b.rule}, {b.source})</span>
+                If {b.condition}: {bonusEffectText(b)} <span className="muted">({b.rule}, {b.source}{locked?.has(k) ? '; ticked for the whole army' : ''})</span>
               </span>
             </label>
           </li>

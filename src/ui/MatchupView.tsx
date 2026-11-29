@@ -14,6 +14,7 @@ import { bonusText, listAttackBonuses, type AttackBonus } from '../combat/bonuse
 import { isObject, useSaved } from './useSaved.ts';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 import { useFactionIndex } from './useFactionIndex.ts';
+import { useResettable } from './useResettable.ts';
 
 interface Props {
   lists: ArmyList[];
@@ -41,7 +42,13 @@ const ptsText = (t: MatchTarget) => {
 };
 const num = (v: number) => (Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
 
-export function MatchupView({ lists, index, attackerId: openWith, backLabel, onClose }: Props) {
+/** List vs List, with a Reset that returns every setting to its default. */
+export function MatchupView(props: Props) {
+  const { key, reset } = useResettable('matchup');
+  return <MatchupPage key={key} {...props} onReset={reset} />;
+}
+
+function MatchupPage({ lists, index, attackerId: openWith, backLabel, onClose, onReset }: Props & { onReset: () => void }) {
   const useField = useSaved('matchup');
   const usable = lists.filter((l) => l.units.length);
   const factionName = (id: string) => index.factions.find((x) => x.id === id)?.name ?? id;
@@ -217,6 +224,7 @@ export function MatchupView({ lists, index, attackerId: openWith, backLabel, onC
         <button className="ghost" onClick={onClose} title="Back">← {backLabel}</button>
         <h1 className="combat-title">List vs List</h1>
         <span className="spacer" />
+        <button className="ghost" onClick={onReset} title="Return every setting on this page to its default">Reset</button>
         <ThemeSwitcher />
       </header>
 
@@ -291,7 +299,13 @@ export function MatchupView({ lists, index, attackerId: openWith, backLabel, onC
                   page={sit}
                   v={entryOptions(attOpts, editAtt.uid, editAtt.uids)}
                   set={(next) => writeOpts(setAttOptsAll, editAtt.uids ?? [editAtt.uid], next)}
-                  bonuses={(editAtt.bonuses ?? []).filter((b) => !b.unitKeywords.length && (!b.kind || b.kind === (phase === 'fight' ? 'Melee' : 'Ranged')))}
+                  // Its own bonuses, and conditional detachment ones it qualifies for (e.g. "while affected by an Order").
+                  bonuses={(editAtt.bonuses ?? []).filter(
+                    (b) =>
+                      (!b.kind || b.kind === (phase === 'fight' ? 'Melee' : 'Ranged')) &&
+                      (!b.unitKeywords.length || (!!b.condition && b.unitKeywords.some((k) => editAtt.keywords?.has(k)))),
+                  )}
+                  armyTicked={pageTicked}
                   onClose={() => setEditing(null)}
                 />
               )}
@@ -527,7 +541,11 @@ function PanelHead({ title, copies, onReset, onClose, any }: { title: string; co
   );
 }
 
-function AttackerPanel({ label, copies, phase, page, v, set, onClose, bonuses }: PanelProps<AttackerOptions> & { bonuses: AttackBonus[] }) {
+function AttackerPanel({ label, copies, phase, page, v, set, onClose, bonuses, armyTicked }: PanelProps<AttackerOptions> & {
+  bonuses: AttackBonus[];
+  /** Conditions ticked for the whole army. */
+  armyTicked: ReadonlySet<string>;
+}) {
   const up = <K extends keyof AttackerOptions>(k: K, value: AttackerOptions[K], dflt: unknown) => set(patchOpts(v, k, value, dflt));
   const ticked = new Set(v.conditions ?? []);
   const toggle = (k: string, on: boolean) => {
@@ -561,8 +579,8 @@ function AttackerPanel({ label, copies, phase, page, v, set, onClose, bonuses }:
       </div>
       {bonuses.length > 0 && (
         <>
-          <p className="muted small unit-opts-sub">From its abilities, wargear and enhancements (applied automatically; tick conditions that hold):</p>
-          <BonusList bonuses={bonuses} ticked={ticked} toggle={toggle} />
+          <p className="muted small unit-opts-sub">From its abilities, wargear, enhancements and detachment (applied automatically; tick conditions that hold for this unit):</p>
+          <BonusList bonuses={bonuses} ticked={ticked} toggle={toggle} locked={armyTicked} />
         </>
       )}
       <div className="combat-mods">
