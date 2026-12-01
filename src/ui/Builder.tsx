@@ -29,6 +29,10 @@ interface Props {
   index: DataIndex;
   onChange: (fn: (l: ArmyList) => ArmyList) => void;
   onClose: () => void;
+  /** Where the back button goes (default "Lists"). */
+  backLabel?: string;
+  /** Opens another list from List vs List; back from it returns to List vs List. */
+  onOpenList: (id: string) => void;
 }
 
 const DEFAULT_WIDTHS = { left: 400, right: 440 };
@@ -36,7 +40,7 @@ const COLUMN_LIMITS = { left: { min: 260, max: 720 }, right: { min: 300, max: 76
 
 type FactionState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ok'; f: FactionIndex };
 
-export function Builder({ list, lists, index, onChange, onClose }: Props) {
+export function Builder({ list, lists, index, onChange, onClose, backLabel = 'Lists', onOpenList }: Props) {
   const [fs, setFs] = useState<FactionState>({ status: 'loading' });
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
@@ -76,7 +80,7 @@ export function Builder({ list, lists, index, onChange, onClose }: Props) {
   if (!f) {
     return (
       <main className="page">
-        <button className="ghost" onClick={onClose}>← Lists</button>
+        <button className="ghost" onClick={onClose}>← {backLabel}</button>
         <p className={fs.status === 'error' ? 'warn' : 'muted'}>
           {fs.status === 'error' ? `Couldn't load ${factionName}: ${fs.message}` : `Loading ${factionName}…`}
         </p>
@@ -96,7 +100,8 @@ export function Builder({ list, lists, index, onChange, onClose }: Props) {
         onClose={() => setCombat(false)}
       />
     );
-  if (matchup) return <MatchupView lists={lists} index={index} attackerId={list.id} backLabel={list.name} onClose={() => setMatchup(false)} />;
+  if (matchup) return <MatchupView lists={lists} index={index} attackerId={list.id} backLabel={list.name} onClose={() => setMatchup(false)}
+        onOpenList={(id) => (id === list.id ? setMatchup(false) : onOpenList(id))} />;
 
   const size = battleSize(list.battleSize);
   const points = listPoints(list, f);
@@ -106,7 +111,7 @@ export function Builder({ list, lists, index, onChange, onClose }: Props) {
   return (
     <div className="builder-page">
       <header className="builder-head">
-        <button className="ghost" onClick={onClose} title="Back to your lists">← Lists</button>
+        <button className="ghost" onClick={onClose} title={backLabel === 'Lists' ? 'Back to your lists' : `Back to ${backLabel}`}>← {backLabel}</button>
         <input
           className="list-name"
           value={list.name}

@@ -717,7 +717,15 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
 .matchup-control-row .field { flex: 0 1 340px; margin-bottom: 0; }
 .matchup-control-row .seg, .matchup-control-row .combat-checks { margin-bottom: 0; }
 .matchup-control-row .swap-lists { align-self: flex-end; margin: 0 -10px; font-size: 1.1rem; }
-.matchup-matrix-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+/* Phase toggle on the left, the title centred, what the cells show on the right. */
+.matchup-matrix-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+.matchup-matrix-head h2 { margin: 0; text-align: center; }
+.matchup-matrix-head > .seg { margin-bottom: 0; justify-self: start; }
+.matchup-matrix-head > .seg:last-child { justify-self: end; }
+@media (max-width: 700px) {
+  .matchup-matrix-head { grid-template-columns: 1fr; justify-items: center; }
+  .matchup-matrix-head > .seg:last-child { justify-self: center; }
+}
 .matchup-table-wrap { overflow: auto; max-height: 75vh; border: 1px solid var(--line); border-radius: var(--radius); }
 .matchup-table { border-collapse: separate; border-spacing: 0; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .matchup-table th { background: var(--panel); font-weight: 600; }
@@ -758,3 +766,8 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
 .bonus-list li { padding: 1px 0; }
 .bonus-list .bonus-cond { list-style: none; margin-left: -18px; color: var(--fg); }
 .bonus-list .toggle { align-items: flex-start; }
+.select-open { display: flex; gap: 6px; align-items: center; }
+.select-open select { flex: 1 1 auto; min-width: 0; }
+.army-rules-row { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 10px; }
+.army-rules { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 14px; }
+.army-rules .field { margin-bottom: 0; }

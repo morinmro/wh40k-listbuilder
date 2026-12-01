@@ -55,11 +55,25 @@ export function App() {
       )}
       {saveFailed && <div className="banner warn">Couldn't save lists in this browser's storage. Export your list to keep it.</div>}
       {tool === 'matchup' && !active ? (
-        <MatchupView lists={lists} index={index} backLabel="Lists" onClose={() => setTool(null)} />
+        <MatchupView lists={lists} index={index} backLabel="Lists" onClose={() => setTool(null)} onOpenList={setActiveId} />
       ) : tool === 'combat' && !active ? (
         <CombatView lists={lists} index={index} backLabel="Lists" onClose={() => setTool(null)} />
       ) : active ? (
-        <Builder list={active} lists={lists} index={index} onChange={updateActive} onClose={() => setActiveId(null)} />
+        <Builder
+          // A new list starts fresh (not inside the previous list's List vs List).
+          key={active.id}
+          list={active}
+          lists={lists}
+          index={index}
+          onChange={updateActive}
+          onClose={() => setActiveId(null)}
+          // Opened from List vs List: back returns there.
+          backLabel={tool === 'matchup' ? 'List vs List' : tool === 'combat' ? 'Combat' : 'Lists'}
+          onOpenList={(id) => {
+            setTool('matchup');
+            setActiveId(id);
+          }}
+        />
       ) : (
         <Home
           index={index}

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Datasheet, FactionData, ModelProfile, WeaponProfile } from '../src/shared/types.ts';
 import { FactionIndex } from '../src/model/faction.ts';
 import { newList, type ArmyList, type ListUnit } from '../src/model/list.ts';
-import { situation, type Target } from '../src/combat/engine.ts';
-import { armySummary, chooseWeapons, defendedTarget, entryOptions, expectedDamage, listAttackers, listTargets, matchJobs, pairSituation, pairing, runJob, type MatchCell, type MatchTarget } from '../src/combat/matchup.ts';
+import { DEFAULT_SITUATION, situation, type Target } from '../src/combat/engine.ts';
+import { armySummary, chooseWeapons, optionedPairing, defendedTarget, entryOptions, expectedDamage, listAttackers, listTargets, matchJobs, pairSituation, pairing, runJob, type MatchCell, type MatchTarget } from '../src/combat/matchup.ts';
 import { applyAttackBonuses, bonusesFor, conditionKey, parseAttackBonuses } from '../src/combat/bonuses.ts';
 import { listUnitTarget, parseWargearDefence, parseWeaponGrants, toWeapon, unitGrants, withGrants, type AttackerWeapon } from '../src/combat/units.ts';
 
@@ -300,6 +300,36 @@ describe('detachment attack bonuses', () => {
     expect(unit('Each time a model in this unit makes an attack, on a Critical Wound, that attack has the [PRECISION] ability.')).toEqual([]);
   });
 
+  it('reads BS/WS, Strength and AP improvements, and "While that unit is …" states as conditions', () => {
+    const unit = (s: string) => parseAttackBonuses(s, 'Squad', 'Drill', 'unit');
+    // Synthetic wordings in the shape of the real rules.
+    expect(unit('Each time a model in this unit makes an attack that targets their Marked unit, improve the Ballistic Skill characteristic of that attack by 1 and that attack has the [IGNORES COVER] ability.'))
+      .toMatchObject([
+        // BS only matters to ranged attacks, so it isn't WS in the Fight phase.
+        { condition: 'the target is their Marked unit', skillMod: 1, kind: 'Ranged' },
+        { condition: 'the target is their Marked unit', ability: 'IGNORES COVER', kind: null },
+      ]);
+    expect(unit('When this unit is selected to fight, you can spend 1 token to Charge it. While that unit is Charged, each time a model in that unit makes a melee attack, improve the Strength and Armour Penetration characteristics of that attack by 1.'))
+      .toMatchObject([
+        { kind: 'Melee', condition: 'that unit is Charged', strengthMod: 1 },
+        { kind: 'Melee', condition: 'that unit is Charged', apMod: -1 },
+      ]);
+    expect(unit('Each time a model in this unit makes a melee attack that targets a unit (excluding MONSTERS and VEHICLES ), improve the Armour Penetration characteristic of that attack by 1.'))
+      .toMatchObject([{ kind: 'Melee', target: 'non-monster/vehicle', apMod: -1 }]);
+    // "that unit" without a state or leading is still not this unit's attack.
+    expect(unit('Each time a model in that unit makes an attack, add 1 to the Hit roll.')).toEqual([]);
+    // Options under headings only apply while that option is chosen.
+    expect(unit('Iron Imperative Ranged weapons in this unit have the [HEAVY] ability. Each time a model in this unit makes an attack, improve the Armour Penetration characteristic of that attack by 1.'))
+      .toMatchObject([{ condition: 'the Iron Imperative is active', apMod: -1 }]);
+  });
+
+  it('applies BS/WS, Strength and AP bonuses to the situation', () => {
+    const [s, a] = parseAttackBonuses('Each time a model in this unit makes an attack, improve the Strength and Armour Penetration characteristics of that attack by 1.', 'Squad', 'Drill', 'unit');
+    const [k] = parseAttackBonuses('Each time a model in this unit makes an attack, improve the Weapon Skill characteristic of that attack by 1.', 'Squad', 'Drill', 'unit');
+    const { sit } = applyAttackBonuses([], DEFAULT_SITUATION, [s!, a!, k!]);
+    expect(sit).toMatchObject({ strengthMod: 1, apMod: -1, skillMod: 1, hitMod: 0 });
+  });
+
   it('applies conditional bonuses only when ticked', () => {
     const [b] = rule('Each time a model in a Trooper unit from your army makes an attack: If the Iron Doctrine is active for that unit, re-roll a Hit roll of 1.');
     expect(bonusesFor([b!], new Set(['trooper']), 'shooting', tgt(4, 4))).toEqual([]);
@@ -366,5 +396,57 @@ describe('per-unit options', () => {
     expect(after.map((j, i) => j.key === before[i])).toEqual([false, false, true, false]);
     expect(after[0]!.sit.hitMod).toBe(1);
     expect(after[3]!.target.groups.every((g) => g.invuln === 4)).toBe(true);
+  });
+});
+
+describe('Doctrina Imperatives', () => {
+  const imp = { line: 9, abilityId: 'x', name: 'Doctrina Imperatives', descriptionHtml: '', type: 'Faction', parameter: '', model: '' };
+  const kw = (...k: string[]) => k.map((keyword) => ({ keyword, model: '', isFaction: false }));
+  const line = sheet('line', 'Line Cog', { models: [model('Line Cog', '3', '1', '4+')], abilities: [imp], keywords: kw('Infantry', 'Battleline') });
+  const walker = sheet('walker', 'Walker Cog', { models: [model('Walker Cog', '6', '3', '3+')], abilities: [imp], keywords: kw('Vehicle') });
+  const plain = sheet('plain', 'Plain Squad', { models: [model('Plain Squad', '3', '1', '5+')] });
+  const fx = new FactionIndex({ ...data, datasheets: [line, walker, plain] });
+  const cogs: ArmyList = { ...newList('X', 'Cogs'), units: [unit('l', line, 10), unit('w', walker, 5), unit('p', plain, 5)] };
+  const fx2 = (c: Parameters<typeof listAttackers>[4]) => listAttackers(cogs, fx, false, true, c).map((a) => a.bonuses!.map((b) => ({ kind: b.kind, ability: b.ability, skillMod: b.skillMod, apMod: b.apMod })));
+
+  it('gives Protector: [HEAVY] and +1 BS to ranged attacks of units with the ability', () => {
+    const [l, w, p] = fx2({ imperative: 'protector' });
+    expect(l).toEqual([
+      { kind: 'Ranged', ability: 'HEAVY', skillMod: undefined, apMod: undefined },
+      { kind: 'Ranged', ability: undefined, skillMod: 1, apMod: undefined },
+    ]);
+    expect(w).toEqual(l);
+    expect(p).toEqual([]);
+  });
+
+  it('gives Conqueror +1 WS, and +1 AP to Battleline units (or all, when near Battleline)', () => {
+    const [l, w] = fx2({ imperative: 'conqueror' });
+    expect(l).toEqual([
+      { kind: 'Melee', ability: undefined, skillMod: 1, apMod: undefined },
+      { kind: null, ability: undefined, skillMod: undefined, apMod: -1 },
+    ]);
+    expect(w).toEqual([{ kind: 'Melee', ability: undefined, skillMod: 1, apMod: undefined }]);
+    expect(fx2({ imperative: 'conqueror', nearBattleline: true })[1]).toEqual(l);
+    expect(fx2({})).toEqual([[], [], []]);
+  });
+
+  it('applies the bonuses in the right phase', () => {
+    const [att] = listAttackers(cogs, fx, false, true, { imperative: 'protector' });
+    expect(pairing(att!, tgt(4, 4), situation()).sit.skillMod).toBe(1);
+    expect(pairing(att!, tgt(4, 4), situation({ phase: 'fight' })).sit.skillMod).toBe(0);
+    const [cq] = listAttackers(cogs, fx, false, true, { imperative: 'conqueror' });
+    expect(pairing(cq!, tgt(4, 4), situation({ phase: 'fight' })).sit).toMatchObject({ skillMod: 1, apMod: -1 });
+    expect(pairing(cq!, tgt(4, 4), situation()).sit).toMatchObject({ skillMod: 0, apMod: -1 });
+  });
+
+  it('gives Protector units -1 to be hit in melee when Battleline or near Battleline', () => {
+    const ts = listTargets(cogs, fx, false, { imperative: 'protector' });
+    expect(ts.map((t) => t.meleeHitMod)).toEqual([-1, undefined, undefined]);
+    expect(listTargets(cogs, fx, false, { imperative: 'protector', nearBattleline: true }).map((t) => t.meleeHitMod)).toEqual([-1, -1, undefined]);
+    const [att] = listAttackers(list, f);
+    expect(optionedPairing(att!, ts[0]!, situation({ phase: 'fight' })).sit.hitMod).toBe(-1);
+    expect(optionedPairing(att!, ts[0]!, situation()).sit.hitMod).toBe(0);
+    // Adds to what's set for the unit; the engine caps the total.
+    expect(optionedPairing(att!, ts[0]!, situation({ phase: 'fight' }), {}, { l: { hitMod: -1 } }).sit.hitMod).toBe(-2);
   });
 });

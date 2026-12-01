@@ -8,7 +8,8 @@
  * <whose unit> decides which units get it: "a <KEYWORD> unit from your army" (detachments),
  * "this unit" (the unit's own abilities), "that unit" after "While this model / the bearer
  * is leading a unit", or "the bearer's unit" (wargear, enhancements).
- * Effects: a weapon ability, +1 to the Hit or Wound roll, re-rolling 1s or any failed roll.
+ * Effects: a weapon ability, +1 to the Hit or Wound roll, re-rolling 1s or any failed roll,
+ * improving the attack's BS/WS, Strength or AP.
  *
  * A bonus that depends on something the calculators can't see (a condition, or a target
  * restriction that isn't a keyword) gets a `condition`: the pages offer it as a box to
@@ -40,6 +41,11 @@ export interface AttackBonus {
   woundMod?: number;
   rerollHits?: Reroll;
   rerollWounds?: Reroll;
+  /** Improves BS/WS (+1: 4+ becomes 3+). */
+  skillMod?: number;
+  strengthMod?: number;
+  /** Improves AP: -1 turns AP-1 into AP-2. */
+  apMod?: number;
 }
 
 /** Which units a sentence's "makes an attack" can be about, for the source being read. */
@@ -76,7 +82,7 @@ function targetSpec(clause: string): string | null | undefined {
 
 function effects(s: string): Partial<AttackBonus>[] | null {
   const out: Partial<AttackBonus>[] = [];
-  for (const part of s.split(/,?\s+and\s+(?=(?:you can )?re-roll|add|that attack)|,\s+(?=(?:you can )?re-roll|add|that attack)/i)) {
+  for (const part of s.split(/,?\s+and\s+(?=(?:you can )?re-roll|add|that attack|improve)|,\s+(?=(?:you can )?re-roll|add|that attack|improve)/i)) {
     const p = part.trim().replace(/\s+as well$/i, '');
     let m: RegExpExecArray | null;
     if ((m = /^that attack has the \[([^\]]+)\] ability$/i.exec(p))) out.push({ ability: m[1]! });
@@ -86,17 +92,30 @@ function effects(s: string): Partial<AttackBonus>[] | null {
     else if (/^re-roll a Wound roll of 1$/i.test(p)) out.push({ rerollWounds: 'ones' });
     else if (/^you can re-roll the Hit roll$/i.test(p)) out.push({ rerollHits: 'failed' });
     else if (/^you can re-roll the Wound roll$/i.test(p)) out.push({ rerollWounds: 'failed' });
+    // BS is only used by ranged attacks and WS by melee ones, whatever the sentence says.
+    else if ((m = /^improve the (Ballistic|Weapon) Skill characteristic of that attack by (\d)$/i.exec(p)))
+      out.push({ skillMod: +m[2]!, kind: /ballistic/i.test(m[1]!) ? 'Ranged' : 'Melee' });
+    else if ((m = /^(?:improve the Strength characteristic of that attack by|add (?=\d to the Strength))\s*(\d)(?: to the Strength characteristic of that attack)?$/i.exec(p)))
+      out.push({ strengthMod: +m[1]! });
+    else if ((m = /^improve the Armour Penetration characteristic of that attack by (\d)$/i.exec(p))) out.push({ apMod: -m[1]! });
+    else if ((m = /^improve the Strength and Armour Penetration characteristics of that attack by (\d)$/i.exec(p)))
+      out.push({ strengthMod: +m[1]! }, { apMod: -m[1]! });
     // Anything else (re-roll a Damage roll...) is skipped; what's understood still applies.
   }
   return out.length ? out : null;
 }
 
 const SENTENCE =
-  /^(?:(?<pre>(?:While|If|In your|Until)\b.+?), )?each time a model in (?<who>.+?) makes an? (?:(?<kind>ranged|melee) )?attack(?: that targets (?<tgt>.+?))?(?<orMelee> or makes a melee attack)?(?:(?:,|:) (?:if|If) (?<post>.+?),)?,? (?<fx>(?:that attack|add|re-roll|you can).+?)\.$/i;
+  /^(?:(?<pre>(?:While|If|In your|Until)\b.+?), )?each time a model in (?<who>.+?) makes an? (?:(?<kind>ranged|melee) )?attack(?: that targets (?<tgt>.+?))?(?<orMelee> or makes a melee attack)?(?:(?:,|:) (?:if|If) (?<post>.+?),)?,? (?<fx>(?:that attack|add|re-roll|you can|improve).+?)\.$/i;
 
 export function parseAttackBonuses(html: string, source: string, rule: string, scope: BonusScope = 'army'): AttackBonus[] {
   const out: AttackBonus[] = [];
+  // Rules with options under headings ("Conqueror Imperative ..."): what follows a heading only
+  // applies while that option is chosen.
+  let option: string | undefined;
   for (const s of plain(html).split(/(?<=\.)\s+/)) {
+    const h = /^(\w+ Imperative)\b/.exec(s);
+    if (h) option = h[1];
     const m = SENTENCE.exec(s.replace(/^Each/, 'each'));
     if (!m?.groups) continue;
     const g = m.groups as Record<string, string | undefined>;
@@ -114,8 +133,10 @@ export function parseAttackBonuses(html: string, source: string, rule: string, s
       unitKeywords = (k ?? w)![1]!.split(/\s+or\s+/i).map((x) => x.trim().toLowerCase());
       if (w) pre = `While the unit ${w[2]}`;
     } else if (/^that unit$/i.test(who)) {
-      if (!leading) continue;
-      pre = undefined;
+      // "While that unit is Empowered, each time a model in that unit ..." (the state is the
+      // condition); otherwise only "While this model is leading a unit".
+      if (!leading && !(pre && /^While that unit (?:is|has)\b/i.test(pre))) continue;
+      if (leading) pre = undefined;
     } else if (scope === 'unit' ? !/^this unit$/i.test(who) : !/^the bearer's unit$/i.test(who)) continue;
     if (leading) pre = undefined;
     // Phrases that refer to an earlier sentence ("If it does, ...") can't stand alone, and
@@ -132,7 +153,7 @@ export function parseAttackBonuses(html: string, source: string, rule: string, s
     const fx = effects(g.fx!);
     if (!fx) continue;
     let target: string | null = null;
-    const conditions = [pre?.replace(/^(?:While|If) /i, ''), g.post];
+    const conditions = [option && `the ${option} is active`, pre?.replace(/^(?:While|If) /i, ''), g.post];
     if (g.tgt) {
       const t = targetSpec(g.tgt);
       if (t === undefined) conditions.push(`the target is ${g.tgt}`);
@@ -189,6 +210,9 @@ export function applyAttackBonuses(weapons: AttackerWeapon[], sit: Situation, ap
     next.woundMod += b.woundMod ?? 0;
     next.rerollHits = betterReroll(next.rerollHits, b.rerollHits);
     next.rerollWounds = betterReroll(next.rerollWounds, b.rerollWounds);
+    next.skillMod += b.skillMod ?? 0;
+    next.strengthMod += b.strengthMod ?? 0;
+    next.apMod += b.apMod ?? 0;
   }
   return { weapons: withGrants(weapons, grants), sit: next };
 }
@@ -198,6 +222,9 @@ export function bonusEffectText(b: AttackBonus): string {
   const what = b.ability ? `have ${b.ability}`
     : b.hitMod ? `add ${b.hitMod} to the Hit roll`
     : b.woundMod ? `add ${b.woundMod} to the Wound roll`
+    : b.skillMod ? `improve BS/WS by ${b.skillMod}`
+    : b.strengthMod ? `have +${b.strengthMod} Strength`
+    : b.apMod ? `improve AP by ${-b.apMod}`
     : b.rerollHits === 'failed' ? 're-roll the Hit roll'
     : b.rerollHits ? 're-roll Hit rolls of 1'
     : b.rerollWounds === 'failed' ? 're-roll the Wound roll'

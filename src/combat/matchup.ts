@@ -10,6 +10,7 @@ import { cardSignature } from '../export/cards.ts';
 import { diceMean, percentile, simulate, targetModels, weaponConfig, type SimResult, type Situation, type Target, type Weapon } from './engine.ts';
 import { attackerUnits, attackerWeapons, defaultCount, listUnitTarget, lowerKeywords, toWeapon, type AppliedGrant, type AttackerUnit, type AttackerWeapon } from './units.ts';
 import { applyAttackBonuses, bonusesFor, listAttackBonuses, type AttackBonus } from './bonuses.ts';
+import { hasImperatives, imperativeBonuses, imperativeMeleeDefence, type ArmyRuleChoices } from './armyRules.ts';
 
 export type Phase = Situation['phase'];
 
@@ -77,12 +78,16 @@ export interface MatchTarget {
   pointsEach: number[];
   models: number;
   wounds: number;
+  /** From its army's rules (e.g. the Protector Imperative): added to melee attacks' Hit roll against it. */
+  meleeHitMod?: number;
 }
 
 /** Each unit of the list at its real size and composition, with its attached Leaders. */
-export function listTargets(list: ArmyList, f: FactionIndex, combine = false): MatchTarget[] {
+export function listTargets(list: ArmyList, f: FactionIndex, combine = false, rules: ArmyRuleChoices = {}): MatchTarget[] {
   return unitGroups(list, f, combine).map((grp) => {
     const a = grp.units[0]!;
+    const sheets = a.members.map((m) => m.ds);
+    const meleeHitMod = hasImperatives(sheets) ? imperativeMeleeDefence(rules, new Set(sheets.flatMap((ds) => [...lowerKeywords(ds)]))) : 0;
     const target = listUnitTarget(grp.label, a.members);
     const groups = target.groups;
     const pointsEach = grp.units.map((u) => u.members.reduce((s, m) => s + unitPoints(list, m.unit, f).total, 0));
@@ -96,6 +101,7 @@ export function listTargets(list: ArmyList, f: FactionIndex, combine = false): M
       pointsEach,
       models: targetModels(target),
       wounds: groups.reduce((s, g) => s + g.count * g.wounds, 0),
+      ...(meleeHitMod ? { meleeHitMod } : {}),
     };
   });
 }
@@ -265,11 +271,13 @@ export interface MatchAttacker {
   uids?: string[];
 }
 
-export function listAttackers(list: ArmyList, f: FactionIndex, combine = false, detachmentRules = true): MatchAttacker[] {
+export function listAttackers(list: ArmyList, f: FactionIndex, combine = false, detachmentRules = true, rules: ArmyRuleChoices = {}): MatchAttacker[] {
   const army = detachmentRules ? listAttackBonuses(list, f) : [];
   return unitGroups(list, f, combine).map((g) => {
     const members = g.units[0]!.members;
     const { weapons, grants, bonuses } = attackerWeapons(members, (id) => f.enhancements.get(id));
+    const keywords = new Set(members.flatMap((m) => [...lowerKeywords(m.ds)]));
+    const armyRules = hasImperatives(members.map((m) => m.ds)) ? imperativeBonuses(rules, keywords) : [];
     return {
       uid: g.units[0]!.uid,
       uids: g.units.map((u) => u.uid),
@@ -277,9 +285,9 @@ export function listAttackers(list: ArmyList, f: FactionIndex, combine = false, 
       copies: g.units.length,
       weapons,
       grants,
-      keywords: new Set(members.flatMap((m) => [...lowerKeywords(m.ds)])),
-      // The unit's own (abilities, wargear, enhancements), then its army's detachment rules.
-      bonuses: [...bonuses, ...army],
+      keywords,
+      // The unit's own (abilities, wargear, enhancements), its army rules, then its detachment rules.
+      bonuses: [...bonuses, ...armyRules, ...army],
     };
   });
 }
@@ -306,7 +314,9 @@ export function optionedPairing(
   pageConditions: readonly string[] = [],
 ) {
   const a = entryOptions(attOpts, att.uid, att.uids);
-  const d = entryOptions(defOpts, tg.uid, tg.uids);
+  const set = entryOptions(defOpts, tg.uid, tg.uids);
+  // Army rules on the target's side (melee only) add to what's set for it.
+  const d = sit.phase === 'fight' && tg.meleeHitMod ? { ...set, hitMod: (set.hitMod ?? 0) + tg.meleeHitMod } : set;
   const target = defendedTarget(tg.target, d);
   const conditions = new Set([...pageConditions, ...(a.conditions ?? [])]);
   return { ...pairing(att, target, pairSituation(sit, a, d), conditions), target };

@@ -8,13 +8,14 @@ import {
   MATCH_TRIALS, armySummary, entryOptions, listAttackers, listTargets, matchJobs, optionedPairing, pointsRemoved, woundShare,
   type AttackerOptions, type DefenderOptions, type MatchCell, type MatchJob, type MatchTarget, type OptionsByUnit, type Phase,
 } from '../combat/matchup.ts';
-import { BonusList, Check, ListSelect, Mod, RerollSelect } from './controls.tsx';
+import { ArmyRulesPicker, BonusList, Check, ListSelect, Mod, RerollSelect } from './controls.tsx';
 import { grantText } from '../combat/units.ts';
 import { bonusText, listAttackBonuses, type AttackBonus } from '../combat/bonuses.ts';
 import { isObject, useSaved } from './useSaved.ts';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 import { useFactionIndex } from './useFactionIndex.ts';
 import { useResettable } from './useResettable.ts';
+import { hasImperatives, type ArmyRuleChoices } from '../combat/armyRules.ts';
 
 interface Props {
   lists: ArmyList[];
@@ -24,6 +25,8 @@ interface Props {
   /** Where the back button goes ("Lists", or the list's name). */
   backLabel: string;
   onClose: () => void;
+  /** Opens a list in the builder. */
+  onOpenList?: (id: string) => void;
 }
 
 type Metric = 'wounds' | 'models' | 'destroy';
@@ -48,7 +51,7 @@ export function MatchupView(props: Props) {
   return <MatchupPage key={key} {...props} onReset={reset} />;
 }
 
-function MatchupPage({ lists, index, attackerId: openWith, backLabel, onClose, onReset }: Props & { onReset: () => void }) {
+function MatchupPage({ lists, index, attackerId: openWith, backLabel, onClose, onOpenList, onReset }: Props & { onReset: () => void }) {
   const useField = useSaved('matchup');
   const usable = lists.filter((l) => l.units.length);
   const factionName = (id: string) => index.factions.find((x) => x.id === id)?.name ?? id;
@@ -82,6 +85,9 @@ function MatchupPage({ lists, index, attackerId: openWith, backLabel, onClose, o
   const [detRules, setDetRules] = useField('detachmentRules', true);
   /** Conditional detachment rules ticked for the whole attacking army (keys from `conditionKey`). */
   const [pageConditions, setPageConditions] = useField<string[]>('detachmentConditions', [], Array.isArray);
+  // Army rules that need a choice (e.g. the Doctrina Imperative), for each side.
+  const [attRules, setAttRules] = useField<ArmyRuleChoices>('attackerRules', {}, isObject);
+  const [defRules, setDefRules] = useField<ArmyRuleChoices>('defenderRules', {}, isObject);
   const [metric, setMetric] = useField<Metric>('metric', 'wounds', (v) => v === 'wounds' || v === 'models' || v === 'destroy');
   // Per-unit options, per phase, by unit uid (combined entries write all their units).
   const [attOptsAll, setAttOptsAll] = useField<PerPhase<AttackerOptions>>('attackerOptions', {}, isObject);
@@ -109,10 +115,15 @@ function MatchupPage({ lists, index, attackerId: openWith, backLabel, onClose, o
   const defF = useFactionIndex(defList?.factionId);
 
   const attackers = useMemo(
-    () => (attList && attF ? listAttackers(attList, attF, combine, detRules) : []),
-    [attList, attF, combine, detRules],
+    () => (attList && attF ? listAttackers(attList, attF, combine, detRules, attRules) : []),
+    [attList, attF, combine, detRules, attRules],
   );
-  const targets = useMemo(() => (defList && defF ? listTargets(defList, defF, combine) : []), [defList, defF, combine]);
+  const targets = useMemo(() => (defList && defF ? listTargets(defList, defF, combine, defRules) : []), [defList, defF, combine, defRules]);
+  /** Does the list have units with the Doctrina Imperatives ability? */
+  const imperatives = (l: ArmyList | null, lf: FactionIndex | null) =>
+    !!l && !!lf && hasImperatives(l.units.map((u) => lf.datasheets.get(u.datasheetId)).filter((d) => !!d));
+  const attImperatives = imperatives(attList, attF);
+  const defImperatives = imperatives(defList, defF);
   const side = (l: ArmyList | null, lf: FactionIndex | null) => ({ name: l?.name ?? '—', points: l && lf ? listPoints(l, lf) : null });
   const attSide = side(attList, attF);
   const defSide = side(defList, defF);
@@ -231,16 +242,9 @@ function MatchupPage({ lists, index, attackerId: openWith, backLabel, onClose, o
       <div className="matchup">
         <section className="card matchup-controls">
           <div className="matchup-control-row">
-            <ListSelect label="Attacker" lists={usable} value={attList?.id} factionName={factionName} set={setAttId} />
+            <ListSelect label="Attacker" lists={usable} value={attList?.id} factionName={factionName} set={setAttId} onOpen={onOpenList} />
             <button className="ghost swap-lists" onClick={swap} disabled={!attList || !defList} title="Swap attacker and defender" aria-label="Swap attacker and defender">⇄</button>
-            <ListSelect label="Defender" lists={usable} value={defList?.id} factionName={factionName} set={setDefId} />
-            <div className="seg" role="radiogroup" aria-label="Phase">
-              {(['shooting', 'fight'] as const).map((ph) => (
-                <button key={ph} role="radio" aria-checked={phase === ph} className={phase === ph ? 'on' : ''} onClick={() => setPhase(ph)}>
-                  {ph === 'shooting' ? 'Shooting' : 'Fight'}
-                </button>
-              ))}
-            </div>
+            <ListSelect label="Defender" lists={usable} value={defList?.id} factionName={factionName} set={setDefId} onOpen={onOpenList} />
             <div className="combat-checks">
               {phase === 'shooting' ? (
                 <>
@@ -255,6 +259,12 @@ function MatchupPage({ lists, index, attackerId: openWith, backLabel, onClose, o
               <Check label="Detachment rules" v={detRules} set={setDetRules} />
             </div>
           </div>
+          {(attImperatives || defImperatives) && (
+            <div className="army-rules-row">
+              {attImperatives && <ArmyRulesPicker side="Attacker" v={attRules} set={setAttRules} />}
+              {defImperatives && <ArmyRulesPicker side="Defender" v={defRules} set={setDefRules} />}
+            </div>
+          )}
           {sideBonuses.length > 0 && <BonusList bonuses={sideBonuses} ticked={pageTicked} toggle={togglePage} />}
           <p className="muted small">
             Every unit of <b>{attSide.name}</b>{sideText(attSide)} attacks every unit of <b>{defSide.name}</b>{sideText(defSide)}, {MATCH_TRIALS.toLocaleString()} simulated
@@ -269,8 +279,15 @@ function MatchupPage({ lists, index, attackerId: openWith, backLabel, onClose, o
 
         <section className="card matchup-matrix">
           <div className="matchup-matrix-head">
+            <div className="seg small matchup-phase" role="radiogroup" aria-label="Phase">
+              {(['shooting', 'fight'] as const).map((ph) => (
+                <button key={ph} role="radio" aria-checked={phase === ph} className={phase === ph ? 'on' : ''} onClick={() => setPhase(ph)}>
+                  {ph === 'shooting' ? 'Shooting' : 'Fight'}
+                </button>
+              ))}
+            </div>
             <h2>
-              {phase === 'shooting' ? 'Shooting' : 'Fight'}{' '}
+              Combat Results: {phase === 'shooting' ? 'Shooting' : 'Fighting'}{' '}
               <span className="muted small">
                 {running ? `simulating… ${doneCount}/${jobs.length}` : jobs.length ? `${jobs.length} pairings` : ''}
               </span>

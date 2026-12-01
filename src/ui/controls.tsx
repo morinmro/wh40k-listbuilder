@@ -2,6 +2,7 @@
 import type { Reroll } from '../combat/engine.ts';
 import type { ArmyList } from '../model/list.ts';
 import { bonusEffectText, bonusText, conditionKey, type AttackBonus } from '../combat/bonuses.ts';
+import type { ArmyRuleChoices, Imperative } from '../combat/armyRules.ts';
 
 export function Check({ label, hint, v, set }: { label: string; hint?: string; v: boolean; set: (v: boolean) => void }) {
   return (
@@ -76,24 +77,66 @@ export function BonusList({ bonuses, ticked, toggle, empty, locked }: {
 }
 
 /** A drop-down of saved lists (name, faction, author). */
-export function ListSelect({ label, lists, value, factionName, set }: {
+/** An army's choice of Doctrina Imperative, and whether its other units are near Battleline ones. */
+export function ArmyRulesPicker({ side, v, set }: { side: string; v: ArmyRuleChoices; set: (v: ArmyRuleChoices) => void }) {
+  return (
+    <div className="army-rules">
+      <label className="field">
+        {side}'s Doctrina Imperative
+        <select value={v.imperative ?? ''} onChange={(e) => set({ ...v, imperative: (e.target.value || null) as Imperative | null })}>
+          <option value="">None</option>
+          <option value="protector">Protector: +1 BS, [HEAVY]; −1 to be hit in melee*</option>
+          <option value="conqueror">Conqueror: +1 WS; +1 AP*</option>
+        </select>
+      </label>
+      <Check
+        label='* Non-Battleline units are within 6" of a Battleline unit'
+        v={!!v.nearBattleline}
+        set={(on) => set({ ...v, nearBattleline: on })}
+      />
+    </div>
+  );
+}
+
+export function ListSelect({ label, lists, value, factionName, set, onOpen }: {
   label: string;
   lists: ArmyList[];
   value: string | undefined;
   factionName: (id: string) => string;
   set: (id: string) => void;
+  /** Shows a button beside the drop-down that opens the chosen list. */
+  onOpen?: (id: string) => void;
 }) {
+  const select = (
+    <select value={value ?? ''} disabled={!lists.length} onChange={(e) => set(e.target.value)}>
+      {!lists.length && <option>No lists with units</option>}
+      {lists.map((l) => (
+        <option key={l.id} value={l.id}>
+          {l.name} · {factionName(l.factionId)}{l.author ? ` · ${l.author}` : ''}
+        </option>
+      ))}
+    </select>
+  );
   return (
     <label className="field">
       {label}
-      <select value={value ?? ''} disabled={!lists.length} onChange={(e) => set(e.target.value)}>
-        {!lists.length && <option>No lists with units</option>}
-        {lists.map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.name} · {factionName(l.factionId)}{l.author ? ` · ${l.author}` : ''}
-          </option>
-        ))}
-      </select>
+      {onOpen ? (
+        <span className="select-open">
+          {select}
+          <button
+            type="button"
+            className="ghost small"
+            disabled={!value}
+            onClick={() => value && onOpen(value)}
+            title={`Open the ${label.toLowerCase()} list`}
+            aria-label={`Open the ${label.toLowerCase()} list`}
+          >
+            Open
+          </button>
+        </span>
+      ) : (
+        select
+      )}
     </label>
   );
 }
