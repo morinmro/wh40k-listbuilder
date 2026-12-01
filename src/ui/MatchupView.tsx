@@ -35,6 +35,7 @@ type Metric = 'wounds' | 'models' | 'destroy';
 type PerPhase<T> = Partial<Record<Phase, OptionsByUnit<T>>>;
 /** Shared empty value, so an unset phase doesn't make a new object (and new jobs) each render. */
 const NO_OPTIONS: OptionsByUnit<never> = {};
+const NO_RULES: ArmyRuleChoices = {};
 
 const pct = (p: number) => (p >= 0.995 ? '>99%' : p > 0 && p < 0.005 ? '<1%' : `${Math.round(p * 100)}%`);
 /** "75 pts", or "75–85 pts" for identical units whose repeat copies cost more. */
@@ -85,9 +86,14 @@ function MatchupPage({ lists, index, attackerId: openWith, backLabel, onClose, o
   const [detRules, setDetRules] = useField('detachmentRules', true);
   /** Conditional detachment rules ticked for the whole attacking army (keys from `conditionKey`). */
   const [pageConditions, setPageConditions] = useField<string[]>('detachmentConditions', [], Array.isArray);
-  // Army rules that need a choice (e.g. the Doctrina Imperative), for each side.
-  const [attRules, setAttRules] = useField<ArmyRuleChoices>('attackerRules', {}, isObject);
-  const [defRules, setDefRules] = useField<ArmyRuleChoices>('defenderRules', {}, isObject);
+  // Army rules that need a choice (e.g. the Doctrina Imperative), by list: they follow the
+  // list when attacker and defender are swapped or changed.
+  const [rulesByList, setRulesByList] = useField<Record<string, ArmyRuleChoices>>('armyRules', {}, isObject);
+  const attRules = (attList && rulesByList[attList.id]) || NO_RULES;
+  const defRules = (defList && rulesByList[defList.id]) || NO_RULES;
+  const setRules = (l: ArmyList | null) => (v: ArmyRuleChoices) => l && setRulesByList((all) => ({ ...all, [l.id]: v }));
+  const setAttRules = setRules(attList);
+  const setDefRules = setRules(defList);
   const [metric, setMetric] = useField<Metric>('metric', 'wounds', (v) => v === 'wounds' || v === 'models' || v === 'destroy');
   // Per-unit options, per phase, by unit uid (combined entries write all their units).
   const [attOptsAll, setAttOptsAll] = useField<PerPhase<AttackerOptions>>('attackerOptions', {}, isObject);
