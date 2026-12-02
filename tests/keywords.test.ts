@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Datasheet, Detachment, FactionData } from '../src/shared/types.ts';
+import type { Datasheet, Detachment, Enhancement, FactionData } from '../src/shared/types.ts';
+import { extraKeywords, keywordChoice, listUnitKeywords, parseDetachmentKeywordChoice, unitKeywordChoice } from '../src/model/extraKeywords.ts';
 import { FactionIndex } from '../src/model/faction.ts';
 import { newList, type ArmyList, type ListUnit } from '../src/model/list.ts';
 import { listCopyLimit, listGrants, unitKeywords } from '../src/model/keywords.ts';
@@ -37,8 +38,27 @@ describe('keyword grant parsing', () => {
     expect(parse('Friendly GUNNERS units have BATTLELINE . Other things happen.').grants).toMatchObject([{ keyword: 'Battleline', datasheetIds: ['gunner'] }]);
     expect(parse('KEYWORDS Sky Riders units from your army gain the BATTLELINE keyword.').grants[0]?.datasheetIds).toEqual(['rider']);
     expect(parse('Riders units (excluding Epic Heroes) from your army have the Battleline keyword.').grants[0]?.datasheetIds).toEqual(['rider']);
-    // Abilities and other keywords are not kept.
+    // Without the word "keyword" it could be an ability, so only Battleline and Character count.
     expect(parse('Friendly GUNNERS units have Stealth. Friendly GUNNERS units have SHINY.').grants).toEqual([]);
+  });
+
+  it('keeps other keywords when the rule says "keyword"', () => {
+    const g = parse('KEYWORDS Gunners and Riders units from your army gain the SHINY and LOUD keywords.').grants;
+    expect(g.map((x) => [x.keyword, x.datasheetIds])).toEqual([['Shiny', ['gunner', 'rider', 'hero']], ['Loud', ['gunner', 'rider', 'hero']]]);
+    expect(parse('Riders units (excluding Epic Heroes) from your army gain the FAST keyword.').grants[0]?.datasheetIds).toEqual(['rider']);
+  });
+
+  it('reads an exclusion after the keyword', () => {
+    const big: UnitRef[] = [...units.map((u) => ({ ...u, maxWounds: 3 })), { id: 'giant', name: 'Giant Walker', keywords: ['Vehicle', 'Titanic', 'Test Army'], maxWounds: 16 }];
+    const g = parseKeywordRules('Test Army Vehicle units from your army have the ARMOURED keyword (excluding Hound units and units containing one or more models with a Wounds characteristic of 13 or higher).', makeResolver(big), big).grants;
+    expect(g[0]?.datasheetIds).toEqual(['walker', 'walker2']);
+  });
+
+  it("resolves another faction's units with the fallback", () => {
+    const others: UnitRef[] = [{ id: 'cultist', name: 'Cultists', keywords: ['Infantry', 'Other Army'] }];
+    const text = 'Other Army units from your army gain the HAUNTED keyword.';
+    expect(parse(text).unresolved).toHaveLength(1);
+    expect(parseKeywordRules(text, resolve, units, makeResolver(others)).grants[0]?.datasheetIds).toEqual(['cultist']);
   });
 
   it('reads a Warlord condition', () => {
@@ -126,5 +146,114 @@ describe('keyword grants in a list', () => {
     const picked = u(walker, { keywordPicks: ['hammer:0'] });
     const { list: l, uid } = duplicateUnit(list(['Hammer'], [picked]), picked.uid, 'copy');
     expect(l.units.find((x) => x.uid === uid)?.keywordPicks).toEqual([]);
+  });
+});
+
+// ---- Keywords from enhancements, wargear, chapters and picks ----
+
+describe('extra keywords', () => {
+  const ab = (name: string, descriptionHtml: string, type = 'Datasheet') => ({ line: 1, abilityId: '', name, descriptionHtml, type, parameter: '', model: '' });
+  const enh = (id: string, descriptionHtml: string): Enhancement => ({
+    id, name: id, cost: 10, detachmentId: 'd', detachmentName: 'd', isUpgrade: false, maxPerArmy: 1, legendHtml: '', descriptionHtml,
+    eligibleDatasheetIds: [], epicHeroExceptionIds: [], grantsLeaderOf: [], weapons: [],
+  });
+  const fk = (keyword: string) => ({ keyword, model: '', isFaction: true });
+  const leader = sheet('leader', 'Squad Leader', { isCharacter: true, keywords: [fk('Test Army'), { keyword: 'Character', model: '', isFaction: false }] });
+  const troops = sheet('troops', 'Robot Squad', { keywords: [fk('Test Army'), { keyword: 'Robots', model: '', isFaction: false }] });
+  const tank = sheet('tank', 'Smoky Tank', {
+    loadoutHtml: 'This model is equipped with: big gun; smoke launcher.',
+    abilities: [ab('Smoke Launcher', 'The bearer has the SMOKE keyword.', 'Wargear')],
+  });
+  const marine = sheet('marine', 'Line Marines', { keywords: [fk('Adeptus Astartes')] });
+  const wolf = sheet('wolf', 'Wolf Marines', { keywords: [fk('Adeptus Astartes'), fk('Space Wolves')] });
+  const prince = sheet('prince', 'Test Prince', {
+    abilities: [ab('PATRON', 'When you select this model to include in your army, you must select one of the following keywords for it to gain: <ul><li><span class="kwb">RED</span></li><li><span class="kwb">BLUE</span></li></ul>', 'Special')],
+  });
+  const enhancements = [
+    enh('Shiny Badge', 'Models in the bearer’s unit have the GLEAMING keyword.'),
+    enh('Iron Will', 'The bearer has the Officer keyword, and can do other things.'),
+    enh('Robot Whisperer', 'When the bearer is attached to a Robot Squad unit, until the end of the battle, models in that unit gain the WIRED keyword.'),
+    enh('Brief Gift', 'Until the start of your next Command phase, the bearer gains the PSYKER keyword.'),
+    enh('Turncoat', 'The bearer has the OTHER ARMY Faction keyword instead of the TEST ARMY Faction keyword.'),
+  ];
+  const xd: FactionData = { formatVersion: 1, id: 'X', name: 'Test', sources: {}, stratagems: [], abilities: {}, datasheets: [leader, troops, tank, marine, wolf, prince], detachments: [], enhancements };
+  const xf = new FactionIndex(xd);
+  const names = (l: ArmyList, unit: ListUnit) => extraKeywords(l, xf, unit).map((x) => `${x.keyword} (${x.source})`);
+
+  it('reads enhancements: the bearer, its unit, an attachment condition; not temporary ones', () => {
+    const t = u(troops);
+    const ld = u(leader, { attachedToUid: t.uid, enhancementId: 'Shiny Badge' });
+    const l = list([], [t, ld]);
+    expect(names(l, ld)).toEqual(['Gleaming (Shiny Badge)']);
+    expect(names(l, t)).toEqual(['Gleaming (Shiny Badge)']);
+    const officer = u(leader, { attachedToUid: t.uid, enhancementId: 'Iron Will' });
+    expect(names(list([], [t, officer]), t)).toEqual([]);
+    expect(names(list([], [t, officer]), officer)).toEqual(['Officer (Iron Will)']);
+    const wired = u(leader, { attachedToUid: t.uid, enhancementId: 'Robot Whisperer' });
+    expect(names(list([], [t, wired]), t)).toEqual(['Wired (Robot Whisperer)']);
+    expect(names(list([], [wired]), { ...wired, attachedToUid: null })).toEqual([]);
+    const brief = u(leader, { enhancementId: 'Brief Gift' });
+    expect(names(list([], [brief]), brief)).toEqual([]);
+  });
+
+  it('swaps a Faction keyword', () => {
+    const turn = u(leader, { enhancementId: 'Turncoat' });
+    const l = list([], [turn]);
+    expect(extraKeywords(l, xf, turn)).toEqual([{ keyword: 'Other Army', source: 'Turncoat', isFaction: true, replaces: 'Test Army' }]);
+    const k = listUnitKeywords(l, xf, turn);
+    expect([k.has('other army'), k.has('test army')]).toEqual([true, false]);
+  });
+
+  it('reads wargear the unit carries', () => {
+    const t = u(tank);
+    expect(names(list([], [t]), t)).toEqual(['Smoke (Smoke Launcher)']);
+  });
+
+  it('gives Space Marine units without a chapter the list’s chapter', () => {
+    const sm = new FactionIndex({ ...xd, id: 'SM' });
+    const a = u(marine);
+    const b = u(wolf);
+    const l = { ...list([], [a, b]), chapter: 'Iron Hands' };
+    expect(extraKeywords(l, sm, a)).toEqual([{ keyword: 'Iron Hands', source: 'Chapter', isFaction: true }]);
+    expect(extraKeywords(l, sm, b)).toEqual([]);
+  });
+
+  it('reads a keyword the datasheet asks for, and flags it when missing', () => {
+    expect(keywordChoice(prince)?.options).toEqual(['Red', 'Blue']);
+    const p = u(prince, { keywordChoice: 'Blue' });
+    expect(names(list([], [p]), p)).toEqual(['Blue (PATRON)']);
+    const none = u(prince);
+    expect(validateList(list([], [none]), xf).map((i) => i.code)).toContain('keyword-choice');
+    expect(validateList(list([], [p]), xf).map((i) => i.code)).not.toContain('keyword-choice');
+  });
+});
+
+describe('detachment keyword picks', () => {
+  const text =
+    'When mustering your army, when you select a TEST ARMY unit to include in your army, if that unit is not an EPIC HERO and does not already have one of the following keywords, you must select one for that unit and note it on your Army Roster: RED. BLUE, GREEN, PLAIN GREY. Each time a unit with one of these keywords does something, it gains a bonus.';
+  const fk = (keyword: string, isFaction = false) => ({ keyword, model: '', isFaction });
+  const trooper = sheet('trooper', 'Trooper', { keywords: [fk('Test Army', true), fk('Infantry')] });
+  const redGuard = sheet('redguard', 'Red Guard', { keywords: [fk('Test Army', true), fk('Red')] });
+  const hero = sheet('hero', 'Famous Hero', { isEpicHero: true, keywords: [fk('Test Army', true)] });
+  const outsider = sheet('outsider', 'Outsider', { keywords: [fk('Other Army', true)] });
+  const marks = det('Marked', { rules: [{ id: 'r', name: 'Marks', legendHtml: '', descriptionHtml: text }] });
+  const mf = new FactionIndex({ ...data, datasheets: [trooper, redGuard, hero, outsider], detachments: [marks] });
+
+  it('reads the units it is for and the keywords to pick from', () => {
+    expect(parseDetachmentKeywordChoice(text)).toEqual({ unitKeywords: ['test army'], excludeEpicHeroes: true, options: ['Red', 'Blue', 'Green', 'Plain Grey'] });
+  });
+
+  it('asks only eligible units, and only with the detachment chosen', () => {
+    const units = [u(trooper), u(redGuard), u(hero), u(outsider)];
+    const l = list(['Marked'], units);
+    expect(units.map((x) => unitKeywordChoice(l, mf, x)?.label ?? null)).toEqual(['Marks (Marked)', null, null, null]);
+    expect(unitKeywordChoice(list([], units), mf, units[0]!)).toBeNull();
+    expect(validateList(l, mf).filter((i) => i.code === 'keyword-choice').map((i) => i.unitUid)).toEqual([units[0]!.uid]);
+    const picked = { ...units[0]!, keywordChoice: 'Plain Grey' };
+    const l2 = list(['Marked'], [picked]);
+    expect(extraKeywords(l2, mf, picked)).toEqual([{ keyword: 'Plain Grey', source: 'Marks' }]);
+    expect(validateList(l2, mf).map((i) => i.code)).not.toContain('keyword-choice');
+    // Without the detachment the pick is kept but does nothing.
+    expect(extraKeywords(list([], [picked]), mf, picked)).toEqual([]);
   });
 });

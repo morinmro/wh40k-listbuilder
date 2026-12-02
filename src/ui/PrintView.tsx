@@ -221,6 +221,8 @@ function Card({ card }: { card: UnitCard }) {
         )}
       </div>
 
+      <CardKeywordsSection k={card.keywords} />
+
       {card.enhancement && (
         <div className="ps-section">
           <div className="ps-label">{card.enhancement.isUpgrade ? 'Upgrade' : 'Enhancement'} · {card.enhancement.cost} pts</div>
@@ -228,6 +230,24 @@ function Card({ card }: { card: UnitCard }) {
         </div>
       )}
     </section>
+  );
+}
+
+function CardKeywordsSection({ k }: { k: UnitCard['keywords'] }) {
+  if (!k.unit.length && !k.byModel.length && !k.faction.length && !k.granted.length) return null;
+  return (
+    <div className="ps-section ps-keywords">
+      <div className="ps-label">Keywords</div>
+      {(k.unit.length > 0 || k.granted.length > 0) && (
+        <div>
+          {[...k.unit, ...k.granted.map((g) => `${g.keyword} (${g.source})`)].join(', ')}
+        </div>
+      )}
+      {k.byModel.map(([model, ks]) => (
+        <div key={model}><b>{model}:</b> {ks.join(', ')}</div>
+      ))}
+      {k.faction.length > 0 && <div><b>Faction:</b> {k.faction.join(', ')}</div>}
+    </div>
   );
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Datasheet, FactionData, WargearOption } from '../src/shared/types.ts';
 import { FactionIndex } from '../src/model/faction.ts';
 import { newList, type ArmyList, type ListUnit } from '../src/model/list.ts';
-import { buildCards, cardGear, summaryRows } from '../src/export/cards.ts';
+import { buildCards, cardGear, cardKeywords, summaryRows } from '../src/export/cards.ts';
 import { backupText, dedupeNames, parseBackup } from '../src/export/backup.ts';
 import { parseWargearOption } from '../scripts/import/wargear.ts';
 
@@ -119,5 +119,22 @@ describe('combining ignores Warlord status', () => {
     expect(cards[0]!.isWarlord).toBe(true);
     const rows = summaryRows(list([{ ...u('a'), isWarlord: true }, u('b')]), f, { combineIdentical: true });
     expect(rows.map((r) => r.units.length)).toEqual([2]);
+  });
+});
+
+describe('card keywords', () => {
+  it('splits unit-wide, per-model and Faction keywords, without repeats', () => {
+    const kw = (keyword: string, model = '', isFaction = false) => ({ keyword, model, isFaction });
+    const ds = {
+      ...tank,
+      keywords: [
+        kw('Test Faction', '', true), kw('Infantry', 'ALL MODELS'), kw('Grenades', 'ALL'), kw('Character', 'SQUAD LEADER'),
+        kw('Infantry', 'ALL MODELS'), kw('Infantry', 'Squad Leader'), kw('Banner', 'Standard Bearer'), kw('Character', 'SQUAD LEADER'),
+      ],
+    };
+    const k = cardKeywords(ds, []);
+    expect(k.unit).toEqual(['Infantry', 'Grenades']);
+    expect(k.byModel).toEqual([['Squad Leader', ['Character']], ['Standard Bearer', ['Banner']]]);
+    expect(k.faction).toEqual(['Test Faction']);
   });
 });

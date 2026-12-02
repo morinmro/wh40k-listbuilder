@@ -166,7 +166,7 @@ function unitContains(members: Member[], what: string): boolean {
 }
 
 /** Whether the unit carries the wargear item an ability is named after. */
-function carries(ds: Datasheet, unit: ListUnit, abilityName: string): boolean {
+export function carries(ds: Datasheet, unit: ListUnit, abilityName: string): boolean {
   const key = itemKey(abilityName);
   const lo = unitLoadout(ds, unit);
   return [lo.unitGear, ...lo.parts.map((p) => p.gear)].some((g) => [...g].some(([k, v]) => v.n > 0 && near(key, k)));
@@ -363,6 +363,9 @@ export function buildTarget(ds: Datasheet, opts: TargetOptions): Target {
     groups.push(...lg);
     for (const k of lowerKeywords(opts.leader)) keywords.add(k);
     name = `${ds.name} led by ${opts.leader.name}`;
+    // What the Leader's own abilities give the unit it leads.
+    const defences = leaderDefences(opts.leader).filter((d) => !d.ifKeyword || lowerKeywords(ds).has(d.ifKeyword));
+    groups.splice(0, groups.length, ...groups.map((g) => defences.reduce(applyDefence, g)));
   }
   for (const g of groups) {
     if (opts.invuln != null && (g.invuln == null || opts.invuln < g.invuln)) g.invuln = opts.invuln;
@@ -393,7 +396,38 @@ export interface WargearDefence {
   save?: number;
   wounds?: number;
   fnp?: number;
+  /** Only while the unit it's in (or leads) has this keyword (lower case). */
+  ifKeyword?: string;
 }
+
+/**
+ * What a Leader's own abilities give the unit it leads: "While this model is leading a unit,
+ * models in that unit have the Feel No Pain 5+ ability" (or an invulnerable save), and a better
+ * value for some units: "If that unit has the X keyword, models in that unit have the Feel No
+ * Pain 4+ ability instead." Effects only against some attacks ("against Psychic Attacks") or
+ * after something happens are skipped.
+ */
+export function parseLeaderDefence(html: string): WargearDefence[] {
+  const text = plain(html).replace(/[’‘]/g, "'");
+  const out: WargearDefence[] = [];
+  const LEAD = /^While this model is leading a unit, models in that unit have /i;
+  for (const s of text.split(/(?<=\.)\s+/)) {
+    let m: RegExpExecArray | null;
+    if (LEAD.test(s)) {
+      const rest = s.replace(LEAD, '');
+      if ((m = /^the Feel No Pain (\d)\+ ability\s*\.$/i.exec(rest))) out.push({ scope: 'led', fnp: +m[1]! });
+      // "a 6+ invulnerable save, and a 4+ invulnerable save against ...": the first part holds always.
+      else if ((m = /^an? (\d)\+ invulnerable save(?:\s*\.$|,)/i.exec(rest))) out.push({ scope: 'led', invuln: +m[1]! });
+    } else if ((m = /^If that unit has the (.+?) keyword, models in that unit have the Feel No Pain (\d)\+ ability instead\s*\.$/i.exec(s)))
+      out.push({ scope: 'led', fnp: +m[2]!, ifKeyword: m[1]!.toLowerCase() });
+    else if ((m = /^If that unit has the (.+?) keyword, models in that unit have an? (\d)\+ invulnerable save instead\s*\.$/i.exec(s)))
+      out.push({ scope: 'led', invuln: +m[2]!, ifKeyword: m[1]!.toLowerCase() });
+  }
+  return out;
+}
+
+/** A Leader datasheet's own (not wargear) defensive effects on the unit it leads. */
+const leaderDefences = (ds: Datasheet) => ds.abilities.filter((a) => !/^wargear/i.test(a.type)).flatMap((a) => parseLeaderDefence(a.descriptionHtml));
 
 /**
  * Unconditional save, Wounds and Feel No Pain effects in a wargear ability's text.
@@ -438,7 +472,7 @@ interface ProtectedMember {
 
 function protectedMember(ds: Datasheet, unit: ListUnit, bodyguard: boolean): ProtectedMember {
   let groups = modelGroups(ds, unit.models, unit.compositionIndex, bodyguard);
-  const shared: WargearDefence[] = [];
+  const shared: WargearDefence[] = bodyguard ? [] : leaderDefences(ds);
   const abilities = ds.abilities
     .filter((a) => /^wargear/i.test(a.type))
     .map((a) => ({ a, effects: parseWargearDefence(a.descriptionHtml) }))
@@ -487,15 +521,23 @@ function protectedMember(ds: Datasheet, unit: ListUnit, bodyguard: boolean): Pro
  * A list unit (plus attached Leaders) as a target, with real sizes and the protective
  * effects of the wargear its models carry.
  */
-export function listUnitTarget(name: string, members: { ds: Datasheet; unit: ListUnit }[]): Target {
+export function listUnitTarget(
+  name: string,
+  members: { ds: Datasheet; unit: ListUnit }[],
+  /** A unit's keywords in its list (lower case); the datasheet's when not given. */
+  keywordsOf?: (unit: ListUnit) => Iterable<string>,
+): Target {
   const keywords = new Set<string>();
   const groups: ModelGroup[] = [];
   const shared: WargearDefence[] = [];
+  const kw = (m: { ds: Datasheet; unit: ListUnit }) => new Set(keywordsOf ? keywordsOf(m.unit) : lowerKeywords(m.ds));
+  // "If that unit has the X keyword": the unit being led (the bodyguard).
+  const led = members[0] ? kw(members[0]) : new Set<string>();
   members.forEach((m, i) => {
     const pm = protectedMember(m.ds, m.unit, i === 0);
     groups.push(...(i === 0 ? pm.groups : pm.groups.map((g) => ({ ...g, isCharacter: true }))));
-    shared.push(...pm.shared.filter((d) => d.scope === 'unit' || (d.scope === 'led' && i > 0)));
-    for (const k of lowerKeywords(m.ds)) keywords.add(k);
+    shared.push(...pm.shared.filter((d) => (d.scope === 'unit' || (d.scope === 'led' && i > 0)) && (!d.ifKeyword || led.has(d.ifKeyword))));
+    for (const k of kw(m)) keywords.add(k);
   });
   // Unit-wide effects are invulnerable saves and Feel No Pain only.
   return { name, keywords, groups: groups.map((g) => shared.reduce(applyDefence, g)) };

@@ -8,9 +8,10 @@ import type { FactionIndex } from '../model/faction.ts';
 import { unitPoints } from '../model/points.ts';
 import { cardSignature } from '../export/cards.ts';
 import { diceMean, percentile, simulate, targetModels, weaponConfig, type SimResult, type Situation, type Target, type Weapon } from './engine.ts';
-import { attackerUnits, attackerWeapons, defaultCount, listUnitTarget, lowerKeywords, toWeapon, type AppliedGrant, type AttackerUnit, type AttackerWeapon } from './units.ts';
+import { attackerUnits, attackerWeapons, defaultCount, listUnitTarget, toWeapon, type AppliedGrant, type AttackerUnit, type AttackerWeapon } from './units.ts';
 import { applyAttackBonuses, bonusesFor, listAttackBonuses, type AttackBonus } from './bonuses.ts';
 import { hasImperatives, imperativeBonuses, imperativeMeleeDefence, type ArmyRuleChoices } from './armyRules.ts';
+import { keywordLookup } from '../model/extraKeywords.ts';
 
 export type Phase = Situation['phase'];
 
@@ -84,11 +85,12 @@ export interface MatchTarget {
 
 /** Each unit of the list at its real size and composition, with its attached Leaders. */
 export function listTargets(list: ArmyList, f: FactionIndex, combine = false, rules: ArmyRuleChoices = {}): MatchTarget[] {
+  const keywordsOf = keywordLookup(list, f);
   return unitGroups(list, f, combine).map((grp) => {
     const a = grp.units[0]!;
     const sheets = a.members.map((m) => m.ds);
-    const meleeHitMod = hasImperatives(sheets) ? imperativeMeleeDefence(rules, new Set(sheets.flatMap((ds) => [...lowerKeywords(ds)]))) : 0;
-    const target = listUnitTarget(grp.label, a.members);
+    const meleeHitMod = hasImperatives(sheets) ? imperativeMeleeDefence(rules, new Set(a.members.flatMap((m) => [...keywordsOf(m.unit)]))) : 0;
+    const target = listUnitTarget(grp.label, a.members, keywordsOf);
     const groups = target.groups;
     const pointsEach = grp.units.map((u) => u.members.reduce((s, m) => s + unitPoints(list, m.unit, f).total, 0));
     return {
@@ -273,10 +275,11 @@ export interface MatchAttacker {
 
 export function listAttackers(list: ArmyList, f: FactionIndex, combine = false, detachmentRules = true, rules: ArmyRuleChoices = {}): MatchAttacker[] {
   const army = detachmentRules ? listAttackBonuses(list, f) : [];
+  const keywordsOf = keywordLookup(list, f);
   return unitGroups(list, f, combine).map((g) => {
     const members = g.units[0]!.members;
     const { weapons, grants, bonuses } = attackerWeapons(members, (id) => f.enhancements.get(id));
-    const keywords = new Set(members.flatMap((m) => [...lowerKeywords(m.ds)]));
+    const keywords = new Set(members.flatMap((m) => [...keywordsOf(m.unit)]));
     const armyRules = hasImperatives(members.map((m) => m.ds)) ? imperativeBonuses(rules, keywords) : [];
     return {
       uid: g.units[0]!.uid,

@@ -5,7 +5,8 @@
  * X units from your army to gain the CHARACTER keyword.", and unit requirements such as
  * "Your army must include three or more WAR DOG units."
  *
- * Only Battleline and Character matter for list building, so only those are kept.
+ * Every granted keyword is kept: Battleline and Character change list building, others
+ * (YNNARI, SOUL FORGE, ...) change which rules apply to the unit.
  */
 import type { KeywordGrant, UnitRequirement } from '../../src/shared/types.ts';
 
@@ -14,13 +15,16 @@ export interface UnitRef {
   name: string;
   keywords: string[];
   isEpicHero?: boolean;
+  /** The highest Wounds characteristic among its models. */
+  maxWounds?: number;
 }
 
-/** Keywords that change list building. */
-const KEPT = new Map([
-  ['battleline', 'Battleline'],
-  ['character', 'Character'],
-]);
+/** "SHADOW LEGION" -> "Shadow Legion" */
+const keywordName = (k: string) => k.trim().toLowerCase().replace(/[’‘]/g, "'").replace(/(^|[\s-])([a-z])/g, (_, sep: string, c: string) => sep + c.toUpperCase());
+/** Words that end a keyword list but aren't keywords. */
+const NOT_KEYWORDS = /^(?:the|a|an|this|that|it|its)$/i;
+/** Wordings that don't say "keyword" ("Friendly X units have BATTLELINE.") could name an ability, so only these count. */
+const LIST_BUILDING = new Set(['battleline', 'character']);
 
 const NUMBERS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
 const count = (s: string) => NUMBERS[s.toLowerCase()] ?? (Number(s) || null);
@@ -104,18 +108,32 @@ export interface ParsedKeywordRules {
   unresolved: string[];
 }
 
-export function parseKeywordRules(text: string, resolve: Resolver, units: UnitRef[] = []): ParsedKeywordRules {
+/**
+ * `fallback` resolves names the faction's own units don't match (another faction's units,
+ * e.g. "Heretic Astartes units ... gain the SHADOW LEGION keyword").
+ */
+export function parseKeywordRules(text: string, resolve: Resolver, units: UnitRef[] = [], fallback?: Resolver): ParsedKeywordRules {
   const out: ParsedKeywordRules = { grants: [], requirements: [], unresolved: [] };
   const epicHeroes = new Set(units.filter((u) => u.isEpicHero).map((u) => u.id));
-  const add = (targets: string, keywords: string[], extra: Partial<Omit<KeywordGrant, 'id' | 'rule'>> = {}, excludeEpic = false) => {
-    const kept = keywords.map((k) => KEPT.get(k.trim().toLowerCase())).filter((k): k is string => !!k);
+  const add = (
+    targets: string,
+    keywords: string[],
+    extra: Partial<Omit<KeywordGrant, 'id' | 'rule'>> = {},
+    excludeEpic = false,
+    exclude?: (id: string) => boolean,
+    saysKeyword = false,
+  ) => {
+    const kept = keywords
+      .map((k) => k.trim())
+      .filter((k) => k && !NOT_KEYWORDS.test(k) && (saysKeyword || LIST_BUILDING.has(k.toLowerCase())))
+      .map(keywordName);
     if (!kept.length) return;
-    const hit = resolve(targets);
+    const hit = resolve(targets) ?? fallback?.(targets) ?? null;
     if (!hit) {
       out.unresolved.push(`${targets} → ${kept.join(', ')}`);
       return;
     }
-    const datasheetIds = excludeEpic ? hit.ids.filter((id) => !epicHeroes.has(id)) : hit.ids;
+    const datasheetIds = hit.ids.filter((id) => !(excludeEpic && epicHeroes.has(id)) && !exclude?.(id));
     for (const keyword of kept) out.grants.push({ keyword, targets: hit.text, datasheetIds, warlord: null, choose: null, ...extra });
   };
 
@@ -137,10 +155,13 @@ export function parseKeywordRules(text: string, resolve: Resolver, units: UnitRe
   for (const m of text.matchAll(/\bFriendly ([^.:]+?) units have ([A-Z][A-Z' -]*[A-Z])\s*\./g)) add(m[1]!, [m[2]!]);
 
   // "X units (excluding Epic Heroes) from your army gain/have the BATTLELINE keyword"
-  const fromArmy = /(?:^|[.:]\s+|\bKEYWORDS\s+|this Detachment,\s+)([^.:]*?) (?:units|models)(?: \(([^)]*)\))? from your army (?:gain|have) the ([A-Za-z' ]+?) keywords?\b/g;
+  // An exclusion can also follow the keyword: "... have the X keyword (excluding ARTILLERY units and
+  // units containing one or more models with a Wounds characteristic of 13 or higher)".
+  const fromArmy = /(?:^|[.:]\s+|\bKEYWORDS\s+|this Detachment,\s+)([^.:]*?) (?:units|models)(?: \(([^)]*)\))? from your army (?:gain|have) the ([A-Za-z' ]+?) keywords?\b(?:\s*\(([^)]*)\))?/g;
   for (const m of text.matchAll(fromArmy)) {
     // "While using the Houndpack Lance Detachment, the following rules apply: ..." leaves no prefix.
-    add(m[1]!, m[3]!.split(/\s+and\s+/), {}, /epic hero/i.test(m[2] ?? ''));
+    const excluding = [m[2], m[4]].filter((x): x is string => !!x && /^excluding\b/i.test(x)).join(' and ');
+    add(m[1]!, m[3]!.split(/\s+and\s+/), {}, /epic hero/i.test(excluding), exclusion(excluding, units), true);
   }
 
   // "you can select one or more X units from your army to gain the CHARACTER keyword"
@@ -151,7 +172,7 @@ export function parseKeywordRules(text: string, resolve: Resolver, units: UnitRe
   for (const m of text.matchAll(chooseRe)) {
     const keyword = m[5] ?? m[6] ?? '';
     const choose = m[2] ? { min: 0, max: count(m[2]) } : m[3] ? { min: count(m[3]) ?? 0, max: count(m[3]) } : { min: 0, max: null };
-    add(m[4]!, [keyword], { choose });
+    add(m[4]!, [keyword], { choose }, false, undefined, true);
   }
 
   // "Your army must include three or more WAR DOG units."
@@ -171,4 +192,23 @@ export function parseKeywordRules(text: string, resolve: Resolver, units: UnitRe
     return true;
   });
   return out;
+}
+
+/**
+ * Which units an "(excluding ...)" clause leaves out: "ARTILLERY units" (a keyword) and
+ * "units containing one or more models with a Wounds characteristic of 13 or higher".
+ */
+function exclusion(clause: string, units: UnitRef[]): ((id: string) => boolean) | undefined {
+  if (!clause) return undefined;
+  const byId = new Map(units.map((u) => [u.id, u]));
+  const keywords = [...clause.matchAll(/(?:excluding|and)\s+([A-Za-z' ]+?) units\b(?! containing)/gi)]
+    .map((m) => norm(m[1]!))
+    .filter((k) => k !== 'epic hero');
+  const wounds = /Wounds characteristic of (\d+) or higher/i.exec(clause);
+  return (id) => {
+    const u = byId.get(id);
+    if (!u) return false;
+    if (keywords.some((k) => u.keywords.some((x) => norm(x) === k))) return true;
+    return !!wounds && (u.maxWounds ?? 0) >= Number(wounds[1]);
+  };
 }

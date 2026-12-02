@@ -303,7 +303,7 @@ export interface KeywordGrant {
   id: string;
   /** Detachment rule name. */
   rule: string;
-  /** 'Battleline' | 'Character' */
+  /** e.g. 'Battleline', 'Character', 'Ynnari', 'Soul Forge' */
   keyword: string;
   /** The units as the rule names them, e.g. "TEMPESTUS SCIONS". */
   targets: string;

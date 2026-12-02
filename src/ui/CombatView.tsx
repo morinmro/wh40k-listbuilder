@@ -10,6 +10,7 @@ import { applyAttackBonuses, bonusesFor, listAttackBonuses } from '../combat/bon
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 import { useFactionIndex } from './useFactionIndex.ts';
 import { useResettable } from './useResettable.ts';
+import { keywordLookup } from '../model/extraKeywords.ts';
 
 interface Props {
   lists: ArmyList[];
@@ -175,7 +176,11 @@ function CombatPage({ lists, listId: openList, index, attackerUid: openOn, backL
   const [detRules, setDetRules] = useField('detachmentRules', true);
   // This list's detachment rules apply to its own units only.
   const listBonuses = useMemo(() => (source === 'list' && list && f ? listAttackBonuses(list, f) : []), [source, list, f]);
-  const attackerKeywords = useMemo(() => new Set((attacker?.members ?? []).flatMap((m) => [...lowerKeywords(m.ds)])), [attacker]);
+  // A list unit's keywords include those its list gives it (detachment, enhancement, wargear, chapter).
+  const attackerKeywords = useMemo(() => {
+    const keywordsOf = source === 'list' && list && f ? keywordLookup(list, f) : null;
+    return new Set((attacker?.members ?? []).flatMap((m) => [...(keywordsOf ? keywordsOf(m.unit) : lowerKeywords(m.ds))]));
+  }, [attacker, source, list, f]);
   // Conditional bonuses ticked as holding (keys from conditionKey).
   const [conditions, setConditions] = useField<string[]>('conditions', [], Array.isArray);
   const ticked = useMemo(() => new Set(conditions), [conditions]);

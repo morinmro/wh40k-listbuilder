@@ -7,6 +7,7 @@ import {
 } from '../model/rules.ts';
 import { duplicateUnit, removeUnit, updateUnit } from '../model/edit.ts';
 import { inactiveBattleline, listGrants, pickableGrants, titleCase, unitKeywords } from '../model/keywords.ts';
+import { extraKeywords, unitKeywordChoice } from '../model/extraKeywords.ts';
 import type { Issue } from '../model/validate.ts';
 import { DatasheetView } from './DatasheetView.tsx';
 import { Html } from './Html.tsx';
@@ -59,6 +60,9 @@ export function UnitEditor({ list, f, unit, issues, onChange, onSelect }: Props)
   const kw = unitKeywords(grants, ds, unit);
   const pickable = pickableGrants(grants, ds);
   const inactive = inactiveBattleline(grants, ds);
+  // Every keyword the unit has beyond its datasheet's; picked detachment grants show as their checkboxes.
+  const extras = extraKeywords(list, f, unit, grants).filter((x) => !pickable.some((s) => s.grant.keyword === x.keyword && s.detachment.name === x.source));
+  const choice = unitKeywordChoice(list, f, unit);
   const togglePick = (id: string, on: boolean) => {
     const picks = new Set(unit.keywordPicks ?? []);
     if (on) picks.add(id);
@@ -120,16 +124,28 @@ export function UnitEditor({ list, f, unit, issues, onChange, onSelect }: Props)
 
         <WargearEditor ds={ds} unit={unit} onChange={(wargear) => patch({ wargear })} />
 
-        {(kw.granted.length > 0 || pickable.length > 0 || inactive) && (
+        {choice && (
+          <label className="field">
+            {choice.label}
+            <select value={unit.keywordChoice ?? ''} onChange={(e) => patch({ keywordChoice: e.target.value || undefined })}>
+              <option value="">Choose a keyword…</option>
+              {choice.options.map((o) => <option key={o} value={o}>{o}</option>)}
+            </select>
+          </label>
+        )}
+
+        {(extras.length > 0 || pickable.length > 0 || inactive) && (
           <div className="field granted-keywords">
-            Keywords from detachments
-            {kw.granted
-              .filter((g) => !g.grant.choose)
-              .map((g) => (
-                <span key={g.keyword} className="value small">
-                  <span className="tag granted">{g.keyword}</span> {g.source}: {g.grant.rule}
+            Extra keywords
+            {extras.map((x) => {
+              const g = kw.granted.find((k) => k.keyword === x.keyword && k.source === x.source);
+              return (
+                <span key={`${x.keyword}|${x.source}`} className="value small">
+                  <span className="tag granted">{x.keyword}</span> {x.source}{g ? `: ${g.grant.rule}` : ''}
+                  {x.isFaction && <span className="muted"> (Faction keyword{x.replaces ? `, instead of ${x.replaces}` : ''})</span>}
                 </span>
-              ))}
+              );
+            })}
             {inactive && (
               <span className="value small muted">
                 Not Battleline yet: {inactive.detachment.name} {inactive.reason}.

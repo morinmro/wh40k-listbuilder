@@ -47,6 +47,7 @@ function readUnit(v: unknown): ListUnit | null {
     isWarlord: v.isWarlord === true,
     wargear,
     ...(Array.isArray(v.keywordPicks) ? { keywordPicks: v.keywordPicks.filter((x: unknown): x is string => typeof x === 'string') } : {}),
+    ...(typeof v.keywordChoice === 'string' && v.keywordChoice ? { keywordChoice: v.keywordChoice } : {}),
   };
 }
 

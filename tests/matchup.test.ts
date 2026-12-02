@@ -5,7 +5,7 @@ import { newList, type ArmyList, type ListUnit } from '../src/model/list.ts';
 import { DEFAULT_SITUATION, situation, type Target } from '../src/combat/engine.ts';
 import { armySummary, chooseWeapons, optionedPairing, defendedTarget, entryOptions, expectedDamage, listAttackers, listTargets, matchJobs, pairSituation, pairing, runJob, type MatchCell, type MatchTarget } from '../src/combat/matchup.ts';
 import { applyAttackBonuses, bonusesFor, conditionKey, parseAttackBonuses } from '../src/combat/bonuses.ts';
-import { listUnitTarget, parseWargearDefence, parseWeaponGrants, toWeapon, unitBonuses, unitGrants, withGrants, type AttackerWeapon } from '../src/combat/units.ts';
+import { buildTarget, listUnitTarget, parseLeaderDefence, parseWargearDefence, parseWeaponGrants, toWeapon, unitBonuses, unitGrants, withGrants, type AttackerWeapon } from '../src/combat/units.ts';
 import { abilityOptions, choiceSection, groupAbilities, pickText } from '../src/model/abilityOptions.ts';
 
 // Synthetic fixtures only: no Games Workshop data.
@@ -500,5 +500,31 @@ describe('ability sections', () => {
     expect(unitGrants([{ ds: hero, unit: unit('h', hero, 1) }])).toEqual([]);
     const [s] = unitBonuses([{ ds: seer, unit: unit('z', seer, 1) }]);
     expect([s?.rule, s?.hitMod, s?.condition]).toEqual(['Foresight', 1, undefined]);
+  });
+});
+
+describe('Leader abilities that protect the unit they lead', () => {
+  const lead = 'While this model is leading a unit, models in that unit have';
+  it('reads Feel No Pain, invulnerable saves and a better value for some units; skips conditional ones', () => {
+    expect(parseLeaderDefence(`${lead} the Feel No Pain 5+ ability. If that unit has the Gear Priests keyword, models in that unit have the Feel No Pain 4+ ability instead.`))
+      .toEqual([{ scope: 'led', fnp: 5 }, { scope: 'led', fnp: 4, ifKeyword: 'gear priests' }]);
+    expect(parseLeaderDefence(`${lead} a 6+ invulnerable save, and a 4+ invulnerable save against Psychic Attacks.`)).toEqual([{ scope: 'led', invuln: 6 }]);
+    expect(parseLeaderDefence(`${lead} the Feel No Pain 4+ ability against Psychic Attacks.`)).toEqual([]);
+    expect(parseLeaderDefence(`${lead} the Feel No Pain 6+ ability. If that unit destroys an enemy unit, models in that unit have the Feel No Pain 5+ ability instead.`))
+      .toEqual([{ scope: 'led', fnp: 6 }]);
+  });
+
+  it('applies them to the led unit as a target, with the keyword upgrade only for matching units', () => {
+    const ab = { line: 9, abilityId: '', name: 'Ward', type: 'Datasheet', parameter: '', model: '',
+      descriptionHtml: `${lead} the Feel No Pain 5+ ability. If that unit has the Gear Priests keyword, models in that unit have the Feel No Pain 4+ ability instead.` };
+    const warden = { ...boss, id: 'warden', name: 'Warden', abilities: [ab] };
+    const priests = { ...squad, id: 'priests', name: 'Gear Priests', keywords: [{ keyword: 'Gear Priests', model: '', isFaction: false }] };
+    const fnps = (ds: Datasheet) => listUnitTarget('t', [{ ds, unit: unit('a', ds, 5) }, { ds: warden, unit: unit('b', warden, 1) }]).groups.map((g) => g.fnp);
+    expect(fnps(squad)).toEqual([5, 5]);
+    expect(fnps(priests)).toEqual([4, 4]);
+    // Not leading: no effect.
+    expect(listUnitTarget('t', [{ ds: warden, unit: unit('b', warden, 1) }]).groups.map((g) => g.fnp)).toEqual([null]);
+    // The Combat calculator's target with a Leader.
+    expect(buildTarget(squad, { models: 5, leader: warden }).groups.map((g) => g.fnp)).toEqual([5, 5]);
   });
 });

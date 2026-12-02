@@ -8,7 +8,8 @@ import type { ArmyList, ListUnit } from '../model/list.ts';
 import type { FactionIndex } from '../model/faction.ts';
 import { unitPoints } from '../model/points.ts';
 import { BROWSER_GROUPS, browserGroupOf } from '../model/sections.ts';
-import { listGrants, unitKeywords } from '../model/keywords.ts';
+import { listGrants, titleCase, unitKeywords } from '../model/keywords.ts';
+import { extraKeywords, type ExtraKeyword } from '../model/extraKeywords.ts';
 import { itemKey, loadoutSummary, unitLoadout, type SummaryLine } from '../model/wargear.ts';
 
 export interface UnitCard {
@@ -29,6 +30,49 @@ export interface UnitCard {
   rules: DatasheetAbility[];
   enhancement: Enhancement | null;
   isWarlord: boolean;
+  keywords: CardKeywords;
+}
+
+export interface CardKeywords {
+  /** Keywords every model has. */
+  unit: string[];
+  /** Keywords only some models have: [model name, keywords]. */
+  byModel: [string, string[]][];
+  faction: string[];
+  /** Keywords the unit has in this list beyond its datasheet's (not Faction ones: those are in `faction`). */
+  granted: ExtraKeyword[];
+}
+
+const ALL_MODELS = /^(?:all(?: models)?)?$/i;
+
+/**
+ * The datasheet's keywords, without repeats, split into unit-wide, per-model and Faction ones,
+ * plus the unit's extra keywords in the list (a Faction one joins, or replaces, the Faction list).
+ */
+export function cardKeywords(ds: Datasheet, extra: ExtraKeyword[] = []): CardKeywords {
+  const out: CardKeywords = { unit: [], byModel: [], faction: [], granted: extra.filter((x) => !x.isFaction) };
+  const add = (list: string[], k: string) => {
+    if (!list.some((x) => x.toLowerCase() === k.toLowerCase())) list.push(k);
+  };
+  for (const k of ds.keywords.filter((x) => x.keyword.trim())) {
+    if (k.isFaction) add(out.faction, k.keyword);
+    else if (ALL_MODELS.test(k.model.trim())) add(out.unit, k.keyword);
+    else {
+      const model = titleCase(k.model.trim());
+      let row = out.byModel.find(([m]) => m.toLowerCase() === model.toLowerCase());
+      if (!row) out.byModel.push((row = [model, []]));
+      add(row[1], k.keyword);
+    }
+  }
+  for (const x of extra.filter((x) => x.isFaction)) {
+    if (x.replaces) out.faction = out.faction.filter((k) => k.toLowerCase() !== x.replaces!.toLowerCase());
+    add(out.faction, x.keyword);
+  }
+  // A keyword every model has needn't be listed per model too.
+  out.byModel = out.byModel
+    .map(([m, ks]): [string, string[]] => [m, ks.filter((k) => !out.unit.some((u) => u.toLowerCase() === k.toLowerCase()))])
+    .filter(([, ks]) => ks.length > 0);
+  return out;
 }
 
 const baseName = (n: string) => n.split(/\s+[–-]\s+/)[0]!.trim();
@@ -77,7 +121,7 @@ export function cardSignature(u: ListUnit): string {
   const wargear = Object.entries(u.wargear ?? {})
     .filter(([, v]) => v.some((n) => n > 0))
     .sort(([a], [b]) => a.localeCompare(b));
-  return JSON.stringify([u.datasheetId, u.models, u.compositionIndex, u.pointsLabel, u.enhancementId, wargear, [...(u.keywordPicks ?? [])].sort()]);
+  return JSON.stringify([u.datasheetId, u.models, u.compositionIndex, u.pointsLabel, u.enhancementId, wargear, [...(u.keywordPicks ?? [])].sort(), u.keywordChoice ?? null]);
 }
 
 export function buildCards(list: ArmyList, f: FactionIndex, opts: { combineIdentical: boolean }): UnitCard[] {
@@ -97,12 +141,13 @@ export function buildCards(list: ArmyList, f: FactionIndex, opts: { combineIdent
       continue;
     }
     const gear = cardGear(ds, u);
+    const kw = unitKeywords(grants, ds, u);
     const card: UnitCard = {
       key,
       ds,
       units: [u],
       points: [pts],
-      group: browserGroupOf(ds, unitKeywords(grants, ds, u)),
+      group: browserGroupOf(ds, kw),
       loadout: loadoutSummary(ds, u),
       weapons: gear.weapons,
       otherWargear: gear.otherWargear,
@@ -114,6 +159,7 @@ export function buildCards(list: ArmyList, f: FactionIndex, opts: { combineIdent
       ],
       enhancement: u.enhancementId ? (f.enhancements.get(u.enhancementId) ?? null) : null,
       isWarlord: u.isWarlord,
+      keywords: cardKeywords(ds, extraKeywords(list, f, u, grants)),
     };
     byKey.set(key, card);
     cards.push(card);

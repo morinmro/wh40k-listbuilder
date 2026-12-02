@@ -397,19 +397,27 @@ const allDispositions = new Map<string, number>();
 for (const list of detachmentsByFaction.values())
   for (const d of list) for (const disp of d.dispositions) allDispositions.set(disp, (allDispositions.get(disp) ?? 0) + 1);
 
-// Keyword grants (Battleline / Character) in detachment rules.
+// Keyword grants in detachment rules.
+const unitRef = (d: (typeof datasheets)[number]): UnitRef => ({
+  id: d.id,
+  name: d.name,
+  keywords: d.keywords.map((k) => k.keyword),
+  isEpicHero: d.isEpicHero,
+  maxWounds: Math.max(0, ...d.models.map((m) => Number(m.W) || 0)),
+});
+const allUnits = datasheets.filter((d) => !d.isLegends).map(unitRef);
+// Another faction's units, for rules that name them ("Heretic Astartes units ...").
+const resolveAnyUnits = makeResolver(allUnits);
 for (const [fid, dets] of detachmentsByFaction) {
-  const units: UnitRef[] = datasheets
-    .filter((d) => d.factionId === fid)
-    .map((d) => ({ id: d.id, name: d.name, keywords: d.keywords.map((k) => k.keyword), isEpicHero: d.isEpicHero }));
+  const units: UnitRef[] = datasheets.filter((d) => d.factionId === fid).map(unitRef);
   const resolveUnits = makeResolver(units);
-  const nameOf = (id: string) => units.find((u) => u.id === id)?.name ?? id;
+  const nameOf = (id: string) => allUnits.find((u) => u.id === id)?.name ?? units.find((u) => u.id === id)?.name ?? id;
   for (const d of dets) {
     if (d.isBoardingActions) continue;
     const grants: KeywordGrant[] = [];
     const requirements: UnitRequirement[] = [];
     for (const rule of d.rules) {
-      const parsed = parseKeywordRules(toPlainText(rule.descriptionHtml), resolveUnits, units);
+      const parsed = parseKeywordRules(toPlainText(rule.descriptionHtml), resolveUnits, [...units, ...allUnits], resolveAnyUnits);
       for (const g of parsed.grants) grants.push({ ...g, id: `${d.id}:${grants.length}`, rule: rule.name });
       for (const r of parsed.requirements) requirements.push({ ...r, rule: rule.name });
       for (const u of parsed.unresolved) report.issue('Keyword grants naming units not found', `${d.name} (${fid}): ${u}`);

@@ -69,6 +69,8 @@ export interface ListUnit {
    * units a Steel Hammer army makes Characters.
    */
   keywordPicks?: string[];
+  /** The keyword picked for a datasheet that asks for one (e.g. a Daemonic Allegiance: "Khorne"). */
+  keywordChoice?: string;
 }
 
 export function newId(): string {

@@ -11,6 +11,7 @@ import { copyLimit, detachmentRuleProblems } from './detachmentRules.ts';
 import { listPoints, unitPoints, sizeChoices } from './points.ts';
 import { unitLoadout } from './wargear.ts';
 import { inactiveBattleline, listGrants, titleCase, unitKeywords } from './keywords.ts';
+import { unitKeywordChoice } from './extraKeywords.ts';
 import {
   attachedLeaders, availableDispositions, canLead, combinedUnit, dpTotal, enhancementCopies,
   enhancementFits, leaderSetProblem, selectedDetachments,
@@ -218,6 +219,15 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
     if (!e || !ds || e.isUpgrade || kwOf(u)?.isCharacter) continue;
     const pick = grants.find((s) => s.detachment.id === e.detachmentId && s.grant.choose && s.grant.keyword === 'Character' && s.grant.datasheetIds.includes(ds.id));
     if (pick) add('error', 'enhancement-needs-character', `${ds.name} must be chosen to gain Character (${pick.detachment.name}) to take ${e.name}.`, u.uid);
+  }
+
+  // A keyword that must be picked when the unit is added: by its datasheet (a Daemonic Allegiance)
+  // or by a detachment rule (Marks of Chaos).
+  for (const u of list.units) {
+    const ds = f.datasheets.get(u.datasheetId);
+    const choice = ds && unitKeywordChoice(list, f, u);
+    if (choice && !(u.keywordChoice && choice.options.includes(u.keywordChoice)))
+      add('error', 'keyword-choice', `${ds.name}: choose its ${choice.label} keyword (${choice.options.join(', ')}).`, u.uid);
   }
 
   // ----- Warlord -----
