@@ -2,6 +2,7 @@ import type { Datasheet, WeaponProfile } from '../shared/types.ts';
 import type { FactionIndex } from '../model/faction.ts';
 import { describeComposition } from '../model/composition.ts';
 import { Html } from './Html.tsx';
+import { groupAbilities, pickText } from '../model/abilityOptions.ts';
 
 function Weapons({ title, weapons }: { title: string; weapons: WeaponProfile[] }) {
   if (!weapons.length) return null;
@@ -81,13 +82,34 @@ export function DatasheetView({ ds, f, compact = false }: { ds: Datasheet; f: Fa
         </p>
       )}
 
-      {!compact && other.map((a) => (
-        <div key={a.line} className="rule">
-          <b>{abilityName(a)}</b>
-          <Html html={a.descriptionHtml} />
-        </div>
-      ))}
-      {compact && other.length > 0 && <p className="small"><b>Datasheet:</b> {other.map(abilityName).join(', ')}</p>}
+      {!compact && groupAbilities(ds, other).map((it) =>
+        it.a ? (
+          <div key={it.a.line} className="rule">
+            <b>{abilityName(it.a)}</b>
+            <Html html={it.a.descriptionHtml} />
+          </div>
+        ) : (
+          <div key="section" className="ability-section">
+            <div className="ability-section-head"><b>{it.section.section}</b> <span className="muted small">{pickText(it.section)}</span></div>
+            {it.section.options.map((a) => (
+              <div key={a.line} className="rule">
+                <b>{abilityName(a)}</b>
+                <Html html={a.descriptionHtml} />
+              </div>
+            ))}
+          </div>
+        ),
+      )}
+      {compact && other.length > 0 && (
+        <p className="small">
+          <b>Datasheet:</b>{' '}
+          {groupAbilities(ds, other)
+            // The ability that refers to a section of the same name is named once, by the section.
+            .filter((it, i, all) => !(it.a && all[i + 1]?.section?.section === it.a.name))
+            .map((it) => (it.a ? abilityName(it.a) : `${it.section.section} (${pickText(it.section)}: ${it.section.options.map(abilityName).join(', ')})`))
+            .join(', ')}
+        </p>
+      )}
       </section>
       )}
 

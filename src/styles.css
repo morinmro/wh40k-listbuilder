@@ -771,3 +771,10 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
 .army-rules-row { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 10px; }
 .army-rules { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 14px; }
 .army-rules .field { margin-bottom: 0; }
+.loadout-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 12px; }
+.loadout-table td.loadout-abilities, .loadout-table th:last-child { text-align: left; }
+.loadout-table .mod-stat { color: var(--accent); font-weight: 600; }
+.ability-section { margin: 8px 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--line); }
+.ability-section-head { margin: 4px 0; }
+.ability-section .rule { margin: 6px 0; }
+.ps-ability-section { margin: 3px 0; padding-left: 8px; border-left: 2px solid #999; }

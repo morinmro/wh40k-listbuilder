@@ -3,7 +3,7 @@ import type { DataIndex } from '../shared/types.ts';
 import type { ArmyList } from '../model/list.ts';
 import type { FactionIndex } from '../model/faction.ts';
 import { listPoints } from '../model/points.ts';
-import { DEFAULT_SITUATION, type Situation } from '../combat/engine.ts';
+import { DEFAULT_SITUATION, abilityText, diceText, type Situation, type Weapon } from '../combat/engine.ts';
 import {
   MATCH_TRIALS, armySummary, entryOptions, listAttackers, listTargets, matchJobs, optionedPairing, pointsRemoved, woundShare,
   type AttackerOptions, type DefenderOptions, type MatchCell, type MatchJob, type MatchTarget, type OptionsByUnit, type Phase,
@@ -195,6 +195,7 @@ function MatchupPage({ lists, index, attackerId: openWith, backLabel, onClose, o
   const summary = complete ? armySummary(attackers, targets, cell) : null;
   const copyLabel = (tg: MatchTarget, copy: number) => (tg.copies > 1 ? `${tg.label.replace(/ ×d+$/, '')} (unit ${copy + 1} of ${tg.copies})` : tg.label);
   const [selected, setSelected] = useState<{ a: number; t: number } | null>(null);
+  const [showLoadout, setShowLoadout] = useField('showLoadout', false);
   useEffect(() => setSelected(null), [attList?.id, defList?.id, phase, combine]);
 
   const bestTargets = attackers.map((att, a) => ({
@@ -418,7 +419,13 @@ function MatchupPage({ lists, index, attackerId: openWith, backLabel, onClose, o
                         <div><b>{pct(sel.destroyChance)}</b><span className="muted small">chance to destroy the unit</span></div>
                         <div><b>{Math.round(pointsRemoved(sel, selTg))}</b><span className="muted small">of {ptsText(selTg)} removed (by wounds lost){selTg.copies > 1 ? ', per unit' : ''}</span></div>
                       </div>
-                      <p className="small"><span className="muted">Weapons: </span>{selWeapons.map((w) => `${w.count}× ${w.name}`).join(', ')}</p>
+                      <p className="small loadout-line">
+                        <span><span className="muted">Weapons: </span>{selWeapons.map((w) => `${w.count}× ${w.name}`).join(', ')}</span>
+                        <button className="ghost small" aria-expanded={showLoadout} onClick={() => setShowLoadout(!showLoadout)}>
+                          {showLoadout ? 'Hide weapon profiles' : 'Show weapon profiles'}
+                        </button>
+                      </p>
+                      {showLoadout && selPair && <LoadoutTable weapons={selWeapons} sit={selPair.sit} melee={phase === 'fight'} />}
                       {selGrants.map((g, i) => <p key={i} className="small muted">{grantText(g)}</p>)}
                       {selPair?.bonuses.map((b, i) => <p key={`b${i}`} className="small muted">{bonusText(b)}</p>)}
                     </>
@@ -519,6 +526,36 @@ function MatchupPage({ lists, index, attackerId: openWith, backLabel, onClose, o
   );
 }
 
+
+/** The weapon profiles the simulation uses, with BS/WS, Strength and AP changes from bonuses shown in place. */
+function LoadoutTable({ weapons, sit, melee }: { weapons: Weapon[]; sit: Situation; melee: boolean }) {
+  const changed = (base: string, now: string) => (base === now ? now : <span className="mod-stat" title={`${base} on the datasheet`}>{now}</span>);
+  const skill = (s: number | null) => (s == null ? 'N/A' : `${s}+`);
+  const ap = (v: number) => String(v);
+  return (
+    <div className="combat-table-wrap">
+      <table className="combat-table loadout-table">
+        <thead>
+          <tr><th>Weapon</th><th>Range</th><th>A</th><th>{melee ? 'WS' : 'BS'}</th><th>S</th><th>AP</th><th>D</th><th>Abilities</th></tr>
+        </thead>
+        <tbody>
+          {weapons.map((w, i) => (
+            <tr key={i}>
+              <td>{w.count}× {w.name}</td>
+              <td>{w.range == null ? 'Melee' : `${w.range}"`}</td>
+              <td>{diceText(w.attacks)}</td>
+              <td>{changed(skill(w.skill), skill(w.skill == null ? null : Math.max(2, w.skill - sit.skillMod)))}</td>
+              <td>{changed(String(w.strength), String(w.strength + sit.strengthMod))}</td>
+              <td>{changed(ap(w.ap), ap(w.ap + sit.apMod))}</td>
+              <td>{diceText(w.damage)}</td>
+              <td className="loadout-abilities">{w.abilities.map(abilityText).join(', ') || '–'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function OptButton({ set, label, onClick }: { set: boolean; label: string; onClick: () => void }) {
   return (

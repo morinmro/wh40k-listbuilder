@@ -7,6 +7,7 @@ import { dpTotal, selectedDetachments } from '../model/rules.ts';
 import { buildCards, summaryRows, type UnitCard } from '../export/cards.ts';
 import { loadPref, savePref } from '../data/storage.ts';
 import { Html } from './Html.tsx';
+import { groupAbilities, pickText } from '../model/abilityOptions.ts';
 import { modelCounts } from '../model/composition.ts';
 import { partKeyMatches } from '../model/wargear.ts';
 
@@ -202,11 +203,22 @@ function Card({ card }: { card: UnitCard }) {
             {card.faction.length > 0 && <><b>Faction:</b> {card.faction.join(', ')}.</>}
           </div>
         )}
-        {card.rules.map((r) => (
-          <div key={`${r.type}-${r.line}`} className="ps-rule">
-            <b>{[r.name, r.parameter].filter(Boolean).join(' ')}:</b> <Html html={r.descriptionHtml} className="ps-inline" />
-          </div>
-        ))}
+        {groupAbilities(card.ds, card.rules).map((it) =>
+          it.a ? (
+            <div key={`${it.a.type}-${it.a.line}`} className="ps-rule">
+              <b>{[it.a.name, it.a.parameter].filter(Boolean).join(' ')}:</b> <Html html={it.a.descriptionHtml} className="ps-inline" />
+            </div>
+          ) : (
+            <div key="section" className="ps-ability-section">
+              <div className="ps-rule"><b>{it.section.section}</b> ({pickText(it.section)}):</div>
+              {it.section.options.map((r) => (
+                <div key={`${r.type}-${r.line}`} className="ps-rule">
+                  <b>{[r.name, r.parameter].filter(Boolean).join(' ')}:</b> <Html html={r.descriptionHtml} className="ps-inline" />
+                </div>
+              ))}
+            </div>
+          ),
+        )}
       </div>
 
       {card.enhancement && (

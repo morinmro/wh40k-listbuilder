@@ -8,6 +8,7 @@ import type { ArmyList, ListUnit } from '../model/list.ts';
 import { modelCounts } from '../model/composition.ts';
 import { itemKey, partKeyMatches, unitLoadout, type Gear } from '../model/wargear.ts';
 import { parseAbilities, parseDice, type ModelGroup, type Target, type Weapon } from './engine.ts';
+import { choiceSection } from '../model/abilityOptions.ts';
 
 const plain = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const int = (v: string): number | null => {
@@ -179,6 +180,9 @@ export function unitGrants(members: Member[], enhancementOf?: EnhancementOf): Ap
   const out: AppliedGrant[] = [];
   members.forEach((m, i) => {
     for (const a of m.ds.abilities) {
+      // An ability picked from a section (one at a time) isn't always active; grants can't be
+      // made conditional, so it gives none.
+      if (choiceSection(m.ds, a)) continue;
       const wargear = /^wargear/i.test(a.type);
       for (const g of parseWeaponGrants(a.descriptionHtml)) {
         if (g.scope === 'led' && i === 0) continue; // only while leading
@@ -207,7 +211,11 @@ export function unitBonuses(members: Member[], enhancementOf?: EnhancementOf): A
     for (const a of m.ds.abilities) {
       const wargear = /^wargear/i.test(a.type);
       if (wargear && !carries(m.ds, m.unit, a.name)) continue;
-      out.push(...parseAttackBonuses(a.descriptionHtml, m.ds.name, a.name, wargear ? 'bearer' : 'unit').filter(keep));
+      const parsed = parseAttackBonuses(a.descriptionHtml, m.ds.name, a.name, wargear ? 'bearer' : 'unit').filter(keep);
+      // An ability picked from a section only applies while it's the one selected.
+      const section = choiceSection(m.ds, a);
+      const picked = `${section}: ${a.name} is selected`;
+      out.push(...(section ? parsed.map((b) => ({ ...b, condition: b.condition ? `${picked}; ${b.condition}` : picked })) : parsed));
     }
     const e = m.unit.enhancementId ? enhancementOf?.(m.unit.enhancementId) : undefined;
     if (e) out.push(...parseAttackBonuses(e.descriptionHtml, `${m.ds.name}'s enhancement`, e.name, 'bearer').filter(keep));

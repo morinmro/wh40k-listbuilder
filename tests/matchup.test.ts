@@ -5,7 +5,8 @@ import { newList, type ArmyList, type ListUnit } from '../src/model/list.ts';
 import { DEFAULT_SITUATION, situation, type Target } from '../src/combat/engine.ts';
 import { armySummary, chooseWeapons, optionedPairing, defendedTarget, entryOptions, expectedDamage, listAttackers, listTargets, matchJobs, pairSituation, pairing, runJob, type MatchCell, type MatchTarget } from '../src/combat/matchup.ts';
 import { applyAttackBonuses, bonusesFor, conditionKey, parseAttackBonuses } from '../src/combat/bonuses.ts';
-import { listUnitTarget, parseWargearDefence, parseWeaponGrants, toWeapon, unitGrants, withGrants, type AttackerWeapon } from '../src/combat/units.ts';
+import { listUnitTarget, parseWargearDefence, parseWeaponGrants, toWeapon, unitBonuses, unitGrants, withGrants, type AttackerWeapon } from '../src/combat/units.ts';
+import { abilityOptions, choiceSection, groupAbilities, pickText } from '../src/model/abilityOptions.ts';
 
 // Synthetic fixtures only: no Games Workshop data.
 
@@ -448,5 +449,56 @@ describe('Doctrina Imperatives', () => {
     expect(optionedPairing(att!, ts[0]!, situation()).sit.hitMod).toBe(0);
     // Adds to what's set for the unit; the engine caps the total.
     expect(optionedPairing(att!, ts[0]!, situation({ phase: 'fight' }), {}, { l: { hitMod: -1 } }).sit.hitMod).toBe(-2);
+  });
+});
+
+describe('ability sections', () => {
+  const ab = (line: number, name: string, descriptionHtml: string, type = 'Datasheet') => ({ line, abilityId: '', name, descriptionHtml, type, parameter: '', model: '' });
+  const hero = sheet('hero', 'Test Hero', {
+    abilities: [
+      ab(1, 'Battle Hymns', 'In your Command phase, select one of the abilities in the Battle Hymns section. Until your next Command phase, this model has that ability.'),
+      ab(2, 'Steady Aim', 'Each time a model in this unit makes a ranged attack, add 1 to the Hit roll.', 'Primarch'),
+      ab(3, 'Sharp Blades', 'Melee weapons equipped by models in this unit have the [LETHAL HITS] ability.', 'Primarch'),
+      ab(4, 'Tough Hide', 'Subtract 1 from the Damage characteristic of attacks against this model.'),
+    ],
+  });
+  const seer = sheet('seer', 'Test Seer', {
+    abilities: [
+      ab(1, 'Seer (psyker)', 'This model has the psychic abilities listed in the Visions section.'),
+      ab(2, 'Foresight', 'Each time a model in this unit makes a ranged attack, add 1 to the Hit roll.', 'Primarch'),
+    ],
+  });
+  const lord = sheet('lord', 'Test Lord', { abilities: [ab(1, 'Aura of Dread', 'Text.', 'Primarch'), ab(2, 'Lordly', 'Text.')] });
+  const knight = sheet('knight', 'Test Knight', {
+    abilities: [
+      ab(1, 'Relics', 'At the start of your Command phase, you can select up to two of the abilities in the Relics section.'),
+      ab(2, 'Relic A', 'Text.', 'Primarch'),
+    ],
+  });
+
+  it('finds the section, its name and how many are picked', () => {
+    const o = abilityOptions(hero)!;
+    expect([o.section, o.pick, o.upTo, o.ref?.name, o.options.map((a) => a.name)]).toEqual(['Battle Hymns', 1, false, 'Battle Hymns', ['Steady Aim', 'Sharp Blades']]);
+    expect(pickText(o)).toBe('select one');
+    expect(pickText(abilityOptions(knight)!)).toBe('select up to two');
+    expect([abilityOptions(seer)!.section, abilityOptions(seer)!.pick]).toEqual(['Visions', null]);
+    expect(abilityOptions(lord)!.section).toBeNull();
+    expect(abilityOptions(squad)).toBeNull();
+    expect(choiceSection(hero, hero.abilities[1]!)).toBe('Battle Hymns');
+    expect(choiceSection(hero, hero.abilities[3]!)).toBeNull();
+    expect(choiceSection(seer, seer.abilities[1]!)).toBeNull();
+  });
+
+  it('groups a named section after the ability that refers to it', () => {
+    expect(groupAbilities(hero, hero.abilities).map((it) => it.a?.name ?? `[${it.section!.section}]`)).toEqual(['Battle Hymns', '[Battle Hymns]', 'Tough Hide']);
+    expect(groupAbilities(lord, lord.abilities).map((it) => it.a?.name)).toEqual(['Aura of Dread', 'Lordly']);
+  });
+
+  it('only applies a choice when it is selected; all-active sections apply as before', () => {
+    const [b] = unitBonuses([{ ds: hero, unit: unit('h', hero, 1) }]);
+    expect([b?.rule, b?.hitMod, b?.condition]).toEqual(['Steady Aim', 1, 'Battle Hymns: Steady Aim is selected']);
+    expect(unitGrants([{ ds: hero, unit: unit('h', hero, 1) }])).toEqual([]);
+    const [s] = unitBonuses([{ ds: seer, unit: unit('z', seer, 1) }]);
+    expect([s?.rule, s?.hitMod, s?.condition]).toEqual(['Foresight', 1, undefined]);
   });
 });
