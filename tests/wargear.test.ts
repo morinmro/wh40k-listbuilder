@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Datasheet, WargearOption } from '../src/shared/types.ts';
 import { applyDuplicateFootnotes, parseWargearOption } from '../scripts/import/wargear.ts';
-import { unitLoadout, optionMax, defaultLoadout } from '../src/model/wargear.ts';
+import { unitLoadout, optionMax, defaultLoadout, weaponNameCheck } from '../src/model/wargear.ts';
 import type { ListUnit } from '../src/model/list.ts';
 
 // Synthetic sentences in the shapes the data uses; no Games Workshop text.
@@ -160,5 +160,36 @@ describe('unitLoadout', () => {
   it('computes limits from unit size', () => {
     const parts10 = defaultLoadout(squad, 0, 10);
     expect(squad.wargearOptions.map((o) => optionMax(o, parts10, 10))).toEqual([1, 2, 2]);
+  });
+});
+
+describe('weapon profile spelling', () => {
+  const w = (name: string, type = 'Melee') => ({ name, type, range: 'Melee', A: '1', BS_WS: '3+', S: '4', AP: '0', D: '1', abilities: '' }) as unknown as Datasheet['weapons'][number];
+  const misspelt = ds({
+    compositions: [[{ line: 1, min: 1, max: 1, name: 'Squad Boss' }, { line: 2, min: 2, max: 2, name: 'Troopers' }]],
+    loadoutHtml: 'The Squad Boss is equipped with: 1 thundrous maul; 1 plasma pistol. Every Trooper is equipped with: 1 trooper combat blade; 1 banner.',
+    weapons: [w('Thunderous maul'), w('Plasma pistol - standard', 'Ranged'), w('Plasma pistol - overcharge', 'Ranged'), w('Close combat weapon')],
+    wargearOptions: [{ ...opt(1, 'The Squad Boss can have their thundrous maul replaced with 1 axe.'), line: 1 }],
+  });
+  it('gives a misspelt loadout item its weapon profile name', () => {
+    const lo = unitLoadout(misspelt, unit(3));
+    expect(gear(lo, 0)).toEqual({ 'Thunderous maul': 1, 'Plasma pistol': 1 });
+  });
+  it('still lets an option replace the item by its misspelt name', () => {
+    const lo = unitLoadout(misspelt, unit(3, { 1: [1] }));
+    expect(lo.problems).toEqual([]);
+    expect(gear(lo, 0)).toEqual({ Axe: 1, 'Plasma pistol': 1 });
+  });
+  it('reports names it fixed, items matching no profile, and unused profiles', () => {
+    const c = weaponNameCheck(misspelt);
+    expect(c.fixed).toEqual([['Thundrous maul', 'Thunderous maul']]);
+    expect(c.unmatched).toEqual(expect.arrayContaining(['Trooper combat blade', 'Banner', 'axe']));
+    expect(c.unused).toEqual(['Close combat weapon']);
+  });
+  it('leaves names that are more than two letters off, or close to two profiles, alone', () => {
+    const d = ds({ loadoutHtml: 'Every model is equipped with: 1 lazzkannon.', weapons: [w('Lascannon', 'Ranged')] });
+    expect(weaponNameCheck(d).fixed).toEqual([]);
+    const two = ds({ loadoutHtml: 'Every model is equipped with: 1 power blades.', weapons: [w('Power blade A'), w('Power blader')] });
+    expect(weaponNameCheck(two).fixed).toEqual([]);
   });
 });

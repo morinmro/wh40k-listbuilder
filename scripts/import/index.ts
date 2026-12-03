@@ -16,7 +16,7 @@ import { classifyOption } from './options.ts';
 import { parseComposition } from './composition.ts';
 import { parseExtraLeaders, parseJoinsAlongside } from './leaders.ts';
 import { applyDuplicateFootnotes, parseWargearOption } from './wargear.ts';
-import { defaultLoadout, itemKey } from '../../src/model/wargear.ts';
+import { defaultLoadout, itemKey, weaponNameCheck } from '../../src/model/wargear.ts';
 import { Report } from './report.ts';
 import {
   DATA_FORMAT_VERSION,
@@ -301,6 +301,8 @@ for (const r of datasheetsCsv) {
     const known = new Set<string>();
     for (const ci of comps) for (const p of defaultLoadout(ds, ci, maxSize)) for (const k of p.gear.keys()) known.add(k);
     for (const o of ds.wargearOptions) for (const c of o.choices) for (const it of c) known.add(itemKey(it.name));
+    // Misspelt names are given their weapon profile's spelling in the loadout; options may use either.
+    for (const [from] of weaponNameCheck(ds).fixed) known.add(itemKey(from));
     for (const o of ds.wargearOptions) {
       if (o.kind !== 'choice') continue;
       // "Knives and Fists" is one item: re-join neighbours split on "and" when the joined name is known.
@@ -329,6 +331,16 @@ for (const r of datasheetsCsv) {
       }
     }
   }
+
+  // Loadout and option item names against the weapon profiles, which give the right spelling.
+  const names = weaponNameCheck(ds);
+  const tag = `${name} (${factionId}${ds.isLegends ? ', Legends' : ''})`;
+  for (const [from, to] of names.fixed) report.note('Loadout names matched to a weapon profile despite their spelling', `${tag}: "${from}" → "${to}"`);
+  if (names.unmatched.length && names.unused.length)
+    report.issue(
+      'Loadout items matching no weapon profile (a weapon named differently is left out of the calculators)',
+      `${tag}: items ${names.unmatched.map((n) => `"${n}"`).join(', ')}; profiles no item names: ${names.unused.map((n) => `"${n}"`).join(', ')}`,
+    );
 
   datasheets.push(ds);
   datasheetsById.set(id, ds);

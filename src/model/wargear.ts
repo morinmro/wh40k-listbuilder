@@ -59,6 +59,81 @@ export const CHARGE_DEFAULT_WARGEAR = true;
 /** Item tally keyed by itemKey, keeping a display name. */
 export type Gear = Map<string, { name: string; n: number }>;
 
+/** "Plasma Pistol - Supercharge" -> "Plasma Pistol" */
+const profileBase = (n: string) => n.split(/\s+[–-]\s+/)[0]!.trim();
+/** Same weapon by key, as the calculators match them (exact, or one name ends the other). */
+const keysMatch = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.endsWith(b) || b.endsWith(a) || a.startsWith(b)));
+
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length]!;
+}
+
+/** Loadout and option item names, split where two items are written as one ("Solitaire weapons, flip belt"). */
+function namedItems(ds: Datasheet): string[] {
+  const names = loadoutItems(ds.loadoutHtml).flatMap((l) => l.items.map((i) => parseLoadoutItem(i).name));
+  for (const o of ds.wargearOptions ?? []) if (o.kind === 'choice') names.push(...o.choices.flat().map((i) => i.name), ...o.replaces.map((i) => i.name));
+  const byKey = new Map<string, string>();
+  for (const n of names.flatMap((x) => x.split(/,\s*/))) if (n && !/^nothing$/i.test(n) && !byKey.has(itemKey(n))) byKey.set(itemKey(n), n);
+  return [...byKey.values()];
+}
+
+export interface WeaponNameCheck {
+  /** Item names matched to a weapon profile despite a misspelling: [as written, profile name]. */
+  fixed: [string, string][];
+  /** Item names that match no weapon profile (wargear such as a banner, or a weapon named differently). */
+  unmatched: string[];
+  /** Weapon profiles (base names) no item names. */
+  unused: string[];
+}
+
+const checks = new WeakMap<Datasheet, WeaponNameCheck>();
+
+/**
+ * How a datasheet's loadout and option item names line up with its weapon profiles. The
+ * profiles are taken as the right spelling: an item that matches none but is one or two
+ * letters from exactly one ("Artificier Crozius" for "Artificer crozius") is that weapon.
+ */
+export function weaponNameCheck(ds: Datasheet): WeaponNameCheck {
+  const profiles = [...new Map(ds.weapons.filter((w) => profileBase(w.name)).map((w) => [itemKey(profileBase(w.name)), profileBase(w.name)])).entries()];
+  const out: WeaponNameCheck = { fixed: [], unmatched: [], unused: [] };
+  const used = new Set<string>();
+  for (const name of namedItems(ds)) {
+    const k = itemKey(name);
+    const hits = profiles.filter(([pk]) => keysMatch(pk, k));
+    if (hits.length) {
+      hits.forEach(([pk]) => used.add(pk));
+      continue;
+    }
+    const close = k.length >= 8 ? profiles.map(([pk, p]) => ({ pk, p, d: editDistance(pk, k) })).filter((x) => x.d <= 2) : [];
+    const best = close.length ? Math.min(...close.map((x) => x.d)) : 0;
+    const only = close.filter((x) => x.d === best);
+    if (only.length === 1) {
+      out.fixed.push([name, only[0]!.p]);
+      used.add(only[0]!.pk);
+    } else out.unmatched.push(name);
+  }
+  out.unused = profiles.filter(([pk]) => !used.has(pk)).map(([, p]) => p);
+  return out;
+}
+
+function cachedCheck(ds: Datasheet): WeaponNameCheck {
+  let c = checks.get(ds);
+  if (!c) checks.set(ds, (c = weaponNameCheck(ds)));
+  return c;
+}
+
+/** The weapon profile name for an item written with a misspelling, else the name as written. */
+function profileName(ds: Datasheet, name: string): string {
+  const k = itemKey(name);
+  return cachedCheck(ds).fixed.find(([from]) => itemKey(from) === k)?.[1] ?? name;
+}
+
 function add(g: Gear, name: string, n: number) {
   const k = itemKey(name);
   const cur = g.get(k);
@@ -143,7 +218,7 @@ export function defaultLoadout(ds: Datasheet, compositionIndex: number, models: 
         : everyOther ? Math.max(0, p.count - (assigned.get(p) ?? 0)) : p.count;
       for (const item of l.items) {
         const it = parseLoadoutItem(item);
-        add(p.gear, it.name, it.n * mult);
+        add(p.gear, profileName(ds, it.name), it.n * mult);
       }
     }
   }
@@ -165,6 +240,11 @@ function resolveKey(parts: PartLoadout[], name: string): string {
   if (parts.some((p) => (p.gear.get(k)?.n ?? 0) > 0)) return k;
   for (const p of parts)
     for (const [gk, v] of p.gear) if (v.n > 0 && gk.length >= 4 && (gk.endsWith(k) || k.endsWith(gk))) return gk;
+  // Gear renamed to its weapon profile's spelling ("Artificier Crozius" -> "Artificer crozius").
+  if (k.length >= 8) {
+    const close = [...new Set(parts.flatMap((p) => [...p.gear].filter(([gk, v]) => v.n > 0 && editDistance(gk, k) <= 2).map(([gk]) => gk)))];
+    if (close.length === 1) return close[0]!;
+  }
   return k;
 }
 
@@ -341,8 +421,8 @@ export function unitLoadout(ds: Datasheet, unit: ListUnit): Loadout {
           }
         }
         for (const it of choice) {
-          if (opt.unitLevel || !dest) add(unitGear, it.name, it.n);
-          else add(dest.gear, it.name, it.n);
+          if (opt.unitLevel || !dest) add(unitGear, profileName(ds, it.name), it.n);
+          else add(dest.gear, profileName(ds, it.name), it.n);
           if (!CHARGE_DEFAULT_WARGEAR) wargearPoints += (costs.get(itemKey(it.name)) ?? 0) * it.n;
         }
       }
