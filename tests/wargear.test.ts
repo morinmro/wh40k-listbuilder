@@ -180,16 +180,47 @@ describe('weapon profile spelling', () => {
     expect(lo.problems).toEqual([]);
     expect(gear(lo, 0)).toEqual({ Axe: 1, 'Plasma pistol': 1 });
   });
-  it('reports names it fixed, items matching no profile, and unused profiles', () => {
+  it('reports names it fixed, items paired with an unused profile, and what is left', () => {
     const c = weaponNameCheck(misspelt);
     expect(c.fixed).toEqual([['Thundrous maul', 'Thunderous maul']]);
-    expect(c.unmatched).toEqual(expect.arrayContaining(['Trooper combat blade', 'Banner', 'axe']));
-    expect(c.unused).toEqual(['Close combat weapon']);
+    // Shares "combat" with the only unused profile; the banner and axe are left.
+    expect(c.paired).toEqual([['Trooper combat blade', 'Close combat weapon']]);
+    expect(c.unmatched).toEqual(['Banner', 'axe']);
+    expect(c.unused).toEqual([]);
+    expect(gear(unitLoadout(misspelt, unit(3)), 1)).toEqual({ 'Close combat weapon': 2, Banner: 2 });
   });
-  it('leaves names that are more than two letters off, or close to two profiles, alone', () => {
+  it('leaves names that are more than two letters off, or close to two profiles, unfixed', () => {
     const d = ds({ loadoutHtml: 'Every model is equipped with: 1 lazzkannon.', weapons: [w('Lascannon', 'Ranged')] });
     expect(weaponNameCheck(d).fixed).toEqual([]);
     const two = ds({ loadoutHtml: 'Every model is equipped with: 1 power blades.', weapons: [w('Power blade A'), w('Power blader')] });
     expect(weaponNameCheck(two).fixed).toEqual([]);
+  });
+});
+
+describe('pairing leftover names with unused weapon profiles', () => {
+  const w = (name: string) => ({ name, type: 'Melee', range: 'Melee', A: '1', BS_WS: '3+', S: '4', AP: '0', D: '1', abilities: '' }) as unknown as Datasheet['weapons'][number];
+  const ability = (name: string) => ({ name, type: 'Wargear', descriptionHtml: '' }) as unknown as Datasheet['abilities'][number];
+  it('pairs by shared words first, then the last one of each', () => {
+    const d = ds({ loadoutHtml: 'Every model is equipped with: hunting blades; beast fists.', weapons: [w('Close combat weapon'), w('Krootox fists')] });
+    expect(weaponNameCheck(d).paired).toEqual([['Beast fists', 'Krootox fists'], ['Hunting blades', 'Close combat weapon']]);
+  });
+  it('leaves wargear that has its own ability out', () => {
+    const d = ds({ loadoutHtml: 'Every model is equipped with: regimental banner.', weapons: [w('Dirk')], abilities: [ability('Regimental Banner')] });
+    expect(weaponNameCheck(d)).toMatchObject({ paired: [], unmatched: ['Regimental banner'], unused: ['Dirk'] });
+  });
+  it('leaves it ambiguous when more than one could pair', () => {
+    const d = ds({ loadoutHtml: 'Every model is equipped with: gun drone; marker drone.', weapons: [w('Drone cannon')] });
+    expect(weaponNameCheck(d).paired).toEqual([]);
+  });
+  it('lets an option replace a paired item by the name it was written as', () => {
+    const d = ds({
+      loadoutHtml: 'The Squad Boss is equipped with: chrono stave. Every Trooper is equipped with: rifle.',
+      weapons: [w('Aeonstave'), w('Rifle'), w('Axe')],
+      wargearOptions: [{ ...opt(1, 'The Squad Boss can have their chrono stave replaced with 1 axe.'), line: 1 }],
+    });
+    expect(gear(unitLoadout(d, unit(5)), 0)).toEqual({ Aeonstave: 1 });
+    const lo = unitLoadout(d, unit(5, { 1: [1] }));
+    expect(lo.problems).toEqual([]);
+    expect(gear(lo, 0)).toEqual({ Axe: 1 });
   });
 });

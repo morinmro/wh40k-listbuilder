@@ -86,6 +86,11 @@ function namedItems(ds: Datasheet): string[] {
 export interface WeaponNameCheck {
   /** Item names matched to a weapon profile despite a misspelling: [as written, profile name]. */
   fixed: [string, string][];
+  /**
+   * Item names paired with a weapon profile no item names, where the pairing is the only one
+   * left ("Servitor Combat Weapon" with "Close combat weapon"): [as written, profile name].
+   */
+  paired: [string, string][];
   /** Item names that match no weapon profile (wargear such as a banner, or a weapon named differently). */
   unmatched: string[];
   /** Weapon profiles (base names) no item names. */
@@ -94,14 +99,54 @@ export interface WeaponNameCheck {
 
 const checks = new WeakMap<Datasheet, WeaponNameCheck>();
 
+/** Words of a name for pairing: singular, lower case, without filler words. */
+const pairWords = (s: string) =>
+  new Set(
+    s.toLowerCase().replace(/[’‘]/g, "'").split(/[\s\-‐‑‒–]+/).map((w) => singular(w)).filter((w) => w.length > 2 && !/^(?:and|the|with|of)$/.test(w)),
+  );
+
+/**
+ * Pair items with profiles: first where they share words and neither has a better match
+ * ("Force stave" / "Magus stave"), then the last item with the last profile if one of each is left.
+ */
+function pairLeftovers(items: string[], profiles: string[]): [string, string][] {
+  const out: [string, string][] = [];
+  const its = [...items];
+  const prs = [...profiles];
+  const shared = (a: string, b: string) => {
+    const wb = pairWords(b);
+    return [...pairWords(a)].filter((w) => wb.has(w)).length;
+  };
+  for (let found = true; found; ) {
+    found = false;
+    for (const it of its) {
+      const scores = prs.map((p) => shared(it, p));
+      const best = Math.max(0, ...scores);
+      if (!best || scores.filter((x) => x === best).length !== 1) continue;
+      const p = prs[scores.indexOf(best)]!;
+      const back = its.map((x) => shared(x, p));
+      if (back.filter((x) => x === best).length !== 1 || Math.max(...back) !== best) continue;
+      out.push([it, p]);
+      its.splice(its.indexOf(it), 1);
+      prs.splice(prs.indexOf(p), 1);
+      found = true;
+      break;
+    }
+  }
+  if (its.length === 1 && prs.length === 1) out.push([its[0]!, prs[0]!]);
+  return out;
+}
+
 /**
  * How a datasheet's loadout and option item names line up with its weapon profiles. The
- * profiles are taken as the right spelling: an item that matches none but is one or two
- * letters from exactly one ("Artificier Crozius" for "Artificer crozius") is that weapon.
+ * profiles are taken as the right names: an item that matches none but is one or two letters
+ * from exactly one ("Artificier Crozius" for "Artificer crozius") is that weapon; items still
+ * left (other than wargear with its own ability, such as a banner) are paired with profiles
+ * no item names, where the pairing is unambiguous.
  */
 export function weaponNameCheck(ds: Datasheet): WeaponNameCheck {
   const profiles = [...new Map(ds.weapons.filter((w) => profileBase(w.name)).map((w) => [itemKey(profileBase(w.name)), profileBase(w.name)])).entries()];
-  const out: WeaponNameCheck = { fixed: [], unmatched: [], unused: [] };
+  const out: WeaponNameCheck = { fixed: [], paired: [], unmatched: [], unused: [] };
   const used = new Set<string>();
   for (const name of namedItems(ds)) {
     const k = itemKey(name);
@@ -119,6 +164,14 @@ export function weaponNameCheck(ds: Datasheet): WeaponNameCheck {
     } else out.unmatched.push(name);
   }
   out.unused = profiles.filter(([pk]) => !used.has(pk)).map(([, p]) => p);
+  // Wargear with an ability of its own (a banner, a drone) isn't a misnamed weapon.
+  const wargear = ds.abilities.filter((a) => /^wargear$/i.test(a.type) && a.name).map((a) => itemKey(a.name));
+  const candidates = out.unmatched.filter((n) => !wargear.some((w) => keysMatch(w, itemKey(n))));
+  out.paired = pairLeftovers(candidates, out.unused);
+  const pairedItems = new Set(out.paired.map(([a]) => a));
+  const pairedProfiles = new Set(out.paired.map(([, b]) => b));
+  out.unmatched = out.unmatched.filter((n) => !pairedItems.has(n));
+  out.unused = out.unused.filter((p) => !pairedProfiles.has(p));
   return out;
 }
 
@@ -128,17 +181,32 @@ function cachedCheck(ds: Datasheet): WeaponNameCheck {
   return c;
 }
 
-/** The weapon profile name for an item written with a misspelling, else the name as written. */
+/** The weapon profile name for an item written another way (see weaponNameCheck), else the name as written. */
 function profileName(ds: Datasheet, name: string): string {
   const k = itemKey(name);
-  return cachedCheck(ds).fixed.find(([from]) => itemKey(from) === k)?.[1] ?? name;
+  const c = cachedCheck(ds);
+  return [...c.fixed, ...c.paired].find(([from]) => itemKey(from) === k)?.[1] ?? name;
 }
+
+/** Per gear tally: the key an item was written as -> the key it was added under (its profile's). */
+const aliases = new WeakMap<Gear, Map<string, string>>();
 
 function add(g: Gear, name: string, n: number) {
   const k = itemKey(name);
   const cur = g.get(k);
   if (cur) cur.n += n;
   else g.set(k, { name: capitalise(name), n });
+}
+
+/** Add an item under its weapon profile's name, remembering how it was written for options that name it. */
+function addItem(ds: Datasheet, g: Gear, written: string, n: number) {
+  const name = profileName(ds, written);
+  add(g, name, n);
+  if (itemKey(written) !== itemKey(name)) {
+    let a = aliases.get(g);
+    if (!a) aliases.set(g, (a = new Map()));
+    a.set(itemKey(written), itemKey(name));
+  }
 }
 
 export interface PartLoadout {
@@ -218,7 +286,7 @@ export function defaultLoadout(ds: Datasheet, compositionIndex: number, models: 
         : everyOther ? Math.max(0, p.count - (assigned.get(p) ?? 0)) : p.count;
       for (const item of l.items) {
         const it = parseLoadoutItem(item);
-        add(p.gear, profileName(ds, it.name), it.n * mult);
+        addItem(ds, p.gear, it.name, it.n * mult);
       }
     }
   }
@@ -240,10 +308,10 @@ function resolveKey(parts: PartLoadout[], name: string): string {
   if (parts.some((p) => (p.gear.get(k)?.n ?? 0) > 0)) return k;
   for (const p of parts)
     for (const [gk, v] of p.gear) if (v.n > 0 && gk.length >= 4 && (gk.endsWith(k) || k.endsWith(gk))) return gk;
-  // Gear renamed to its weapon profile's spelling ("Artificier Crozius" -> "Artificer crozius").
-  if (k.length >= 8) {
-    const close = [...new Set(parts.flatMap((p) => [...p.gear].filter(([gk, v]) => v.n > 0 && editDistance(gk, k) <= 2).map(([gk]) => gk)))];
-    if (close.length === 1) return close[0]!;
+  // Gear added under its weapon profile's name ("Artificier Crozius" -> "Artificer crozius").
+  for (const p of parts) {
+    const a = aliases.get(p.gear)?.get(k);
+    if (a && (p.gear.get(a)?.n ?? 0) > 0) return a;
   }
   return k;
 }
@@ -421,8 +489,8 @@ export function unitLoadout(ds: Datasheet, unit: ListUnit): Loadout {
           }
         }
         for (const it of choice) {
-          if (opt.unitLevel || !dest) add(unitGear, profileName(ds, it.name), it.n);
-          else add(dest.gear, profileName(ds, it.name), it.n);
+          if (opt.unitLevel || !dest) addItem(ds, unitGear, it.name, it.n);
+          else addItem(ds, dest.gear, it.name, it.n);
           if (!CHARGE_DEFAULT_WARGEAR) wargearPoints += (costs.get(itemKey(it.name)) ?? 0) * it.n;
         }
       }
