@@ -228,6 +228,43 @@ Recon Squad 65 points
     expect(r.list.units[0]!.wargear).toEqual({ 1: [1], 2: [3], 3: [0, 1] });
   });
 
+  it('tries two wargear changes together when no single one helps', () => {
+    const parts = ['Squad Boss', 'Troopers'];
+    const medics = ds({
+      id: 'md', name: 'Command Team', points: pts([5, 85]),
+      compositions: [[{ line: 1, min: 1, max: 1, name: 'Squad Boss' }, { line: 2, min: 4, max: 4, name: 'Troopers' }]],
+      loadoutHtml: 'The Squad Boss is equipped with: pistol; blade. Every Trooper is equipped with: rifle; knife.',
+      wargearOptions: [
+        opt(1, `Any number of Troopers can each have their rifle replaced with one of the following:${ul('1 flamer', '1 melta', '1 plasma gun')}`, parts),
+        opt(2, `1 Trooper’s rifle can be replaced with one of the following:${ul('1 pistol and 1 medkit', '1 rifle, 1 pistol and 1 medkit')}`, parts),
+      ],
+    });
+    const g = new FactionIndex({ ...data, datasheets: [medics] });
+    // Taking the medkit without the rifle first looks best; then the plasma gun needs the
+    // medkit choice switched to the one keeping the rifle, at the same time.
+    const text = `Command (85 points)
+Test Legion
+Iron and Fire (1 Detachment Point)
+Hold Fast
+Incursion (1000 points)
+OTHER DATASHEETS
+Command Team 85 points
+• 1x Squad Boss
+• 1x Pistol
+1x Blade
+• 4x Trooper
+• 4x Knife
+1x Flamer
+1x Medkit
+1x Melta
+1x Pistol
+1x Plasma gun
+1x Rifle`;
+    const r = buildImportedList(parseListText(text), g);
+    expect(r.notes).toEqual([]);
+    expect(r.list.units[0]!.wargear).toEqual({ 1: [1, 1, 1], 2: [0, 1] });
+  });
+
   it('reads back its own export', () => {
     const own: ArmyList = { ...newList('X', 'Round trip'), detachmentIds: ['d1'], disposition: 'Hold Fast' };
     const u = (datasheetId: string, models: number, extra: Partial<ListUnit> = {}): ListUnit => ({

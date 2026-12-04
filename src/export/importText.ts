@@ -256,48 +256,63 @@ function loadoutDistance(ds: Datasheet, unit: ListUnit, p: ParsedUnit): number {
 }
 
 /**
+ * Every wargear state one change away: one more or fewer of a choice, one taker moved to
+ * another choice of the same option, or all eligible models taking a choice.
+ */
+function singleMoves(ds: Datasheet, unit: ListUnit, opts: WargearOption[]): Record<string, number[]>[] {
+  const out: Record<string, number[]>[] = [];
+  for (const o of opts) {
+    const key = String(o.line);
+    const cur = unit.wargear[key] ?? o.choices.map(() => 0);
+    const max = optionMax(o, unitLoadout(ds, { ...unit, wargear: { ...unit.wargear, [key]: o.choices.map(() => 0) } }).parts, unit.models);
+    const tries: number[][] = [];
+    o.choices.forEach((_, i) => {
+      const up = [...cur];
+      up[i] = (up[i] ?? 0) + 1;
+      tries.push(up);
+      if ((cur[i] ?? 0) > 0) {
+        const down = [...cur];
+        down[i] = cur[i]! - 1;
+        tries.push(down);
+        o.choices.forEach((__, j) => {
+          if (j === i) return;
+          const mv = [...cur];
+          mv[i] = cur[i]! - 1;
+          mv[j] = (mv[j] ?? 0) + 1;
+          tries.push(mv);
+        });
+      }
+      if (Number.isFinite(max) && max > 0) tries.push(o.choices.map((__, j) => (j === i ? max : 0)));
+    });
+    for (const t of tries) {
+      const wargear = { ...unit.wargear, [key]: t };
+      if (t.every((n) => n === 0)) delete wargear[key];
+      out.push(wargear);
+    }
+  }
+  return out;
+}
+
+/**
  * Wargear choices that reproduce the text's loadout: start from the default and keep
- * the single change (one more or fewer of a choice, all eligible models taking it, or
- * moving one taker between choices) that brings the loadout closest, until none helps.
+ * the single change that brings the loadout closest, until none helps. When none does,
+ * try moving one taker between options, then two changes together (e.g. a medic's choice
+ * switched to one keeping the lasgun, so another model can take a plasma gun).
  */
 function fitWargear(ds: Datasheet, unit: ListUnit, p: ParsedUnit): number {
   const opts = (ds.wargearOptions ?? []).filter((o): o is WargearOption => o.kind === 'choice');
   let best = loadoutDistance(ds, unit, p);
   for (let round = 0; round < 60 && best > 0; round++) {
     let bestMove: Record<string, number[]> | null = null;
-    for (const o of opts) {
-      const key = String(o.line);
-      const cur = unit.wargear[key] ?? o.choices.map(() => 0);
-      const max = optionMax(o, unitLoadout(ds, { ...unit, wargear: { ...unit.wargear, [key]: o.choices.map(() => 0) } }).parts, unit.models);
-      const tries: number[][] = [];
-      o.choices.forEach((_, i) => {
-        const up = [...cur];
-        up[i] = (up[i] ?? 0) + 1;
-        tries.push(up);
-        if ((cur[i] ?? 0) > 0) {
-          const down = [...cur];
-          down[i] = cur[i]! - 1;
-          tries.push(down);
-          o.choices.forEach((__, j) => {
-            if (j === i) return;
-            const mv = [...cur];
-            mv[i] = cur[i]! - 1;
-            mv[j] = (mv[j] ?? 0) + 1;
-            tries.push(mv);
-          });
-        }
-        if (Number.isFinite(max) && max > 0) tries.push(o.choices.map((__, j) => (j === i ? max : 0)));
-      });
-      for (const t of tries) {
-        const wargear = { ...unit.wargear, [key]: t };
-        if (t.every((n) => n === 0)) delete wargear[key];
-        const d = loadoutDistance(ds, { ...unit, wargear }, p);
-        if (d < best) {
-          best = d;
-          bestMove = wargear;
-        }
+    const consider = (wargear: Record<string, number[]>) => {
+      const d = loadoutDistance(ds, { ...unit, wargear }, p);
+      if (d < best) {
+        best = d;
+        bestMove = wargear;
       }
-    }
+    };
+    const firstMoves = singleMoves(ds, unit, opts);
+    firstMoves.forEach(consider);
     // No single change helps: try moving one taker from one option to another (e.g. a
     // Scout from "shotgun" to "missile launcher", which are separate options).
     if (!bestMove) {
@@ -318,16 +333,14 @@ function fitWargear(ds: Datasheet, unit: ListUnit, p: ParsedUnit): number {
               nb[j] = (nb[j] ?? 0) + 1;
               const wargear = { ...unit.wargear, [ka]: na, [kb]: nb };
               if (na.every((x) => x === 0)) delete wargear[ka];
-              const d = loadoutDistance(ds, { ...unit, wargear }, p);
-              if (d < best) {
-                best = d;
-                bestMove = wargear;
-              }
+              consider(wargear);
             });
           }
         });
       }
     }
+    // Still nothing: two changes together, neither of which helps alone.
+    if (!bestMove) for (const first of firstMoves) singleMoves(ds, { ...unit, wargear: first }, opts).forEach(consider);
     if (!bestMove) break;
     unit.wargear = bestMove;
   }

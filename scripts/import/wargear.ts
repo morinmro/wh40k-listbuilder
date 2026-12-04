@@ -201,12 +201,15 @@ function parseItems(s: string): WargearItem[] {
   return t.split(/\s+and\s+(?=\d)|,\s*(?=\d)/i).map(parseItem);
 }
 
-/** "2 Hades autocannons" -> { n: 2, name: "Hades autocannon" }; "lasgun" -> { n: 1, name: "lasgun" } */
+/**
+ * "2 Hades autocannons" -> { n: 2, name: "Hades autocannon" }; "lasgun" -> { n: 1, name: "lasgun" };
+ * "2 additional heavy stubbers" -> { n: 2, name: "heavy stubber" } (more of a weapon, not another kind).
+ */
 function parseItem(s: string): WargearItem {
   const t = s.replace(/[.*]+$/g, '').trim();
   const m = /^(\d+|one|two|a|an)\s+(.+)$/i.exec(t);
   const n = m ? num(m[1]!) : 1;
-  const name = (m ? m[2]! : t).trim();
+  const name = (m ? m[2]! : t).trim().replace(/^additional\s+/i, '');
   return { n, name: n > 1 ? singular(name) : name };
 }
 

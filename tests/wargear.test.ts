@@ -38,6 +38,10 @@ describe('parseWargearOption', () => {
     const multi = p(`Any number of models can each be equipped with up to two of the following, but cannot take duplicates:${ul('1 drone', '1 pod')}`, ['Suits']);
     expect(multi).toMatchObject({ picksPerModel: 2, noDuplicates: true });
   });
+  it('reads "additional" items as more of that weapon', () => {
+    const o = p(`This model can be equipped with one of the following:${ul('2 meltaguns', '2 additional heavy stubbers')}`, ['Tank']);
+    expect(o.choices).toEqual([[{ n: 2, name: 'meltagun' }], [{ n: 2, name: 'heavy stubber' }]]);
+  });
   it('treats "None" and footnotes as notes', () => {
     expect(p('None.').kind).toBe('note');
     expect(p("* That model's rifle cannot be replaced.").kind).toBe('note');
