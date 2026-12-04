@@ -112,7 +112,7 @@ describe('parsing the text', () => {
       ['Walker', 120, null, null, false, null],
     ]);
     expect(p.units[1]!.models.map((m) => [m.n, m.name, m.gear.length])).toEqual([[1, 'Squad Boss', 2], [9, 'Trooper', 4]]);
-    expect(p.units[0]!.gear).toEqual([{ n: 1, name: 'Pistol' }, { n: 1, name: 'Sword' }]);
+    expect(p.units[0]!.gear).toEqual([{ n: 1, name: 'Pistol', lead: true }, { n: 1, name: 'Sword' }]);
   });
 
   it('splits names on commas and "and", keeping names that contain "and"', () => {
@@ -263,6 +263,41 @@ Command Team 85 points
     const r = buildImportedList(parseListText(text), g);
     expect(r.notes).toEqual([]);
     expect(r.list.units[0]!.wargear).toEqual({ 1: [1, 1, 1], 2: [0, 1] });
+  });
+
+  it('names a model line the datasheet has no model for', () => {
+    const team = ds({
+      id: 'tm', name: 'Strike Team', points: pts([2, 40]),
+      compositions: [[{ line: 1, min: 2, max: 2, name: 'Trooper' }]],
+      loadoutHtml: 'Every Trooper is equipped with: rifle; knife.',
+    });
+    const g = new FactionIndex({ ...data, datasheets: [team] });
+    const text = `Strike (40 points)
+Test Legion
+OTHER DATASHEETS
+Strike Team 40 points
+• 1x Trooper
+◦ 1x Rifle
+◦ 1x Knife
+• 1x Gunslinger
+◦ 1x Rifle
+◦ 1x Knife`;
+    const r = buildImportedList(parseListText(text), g);
+    expect(r.notes).toEqual(['Strike Team: the datasheet has no model called "Gunslinger" (1x in the text); its gear was matched against the whole unit.']);
+    // Newer exports: the model line is followed straight away by its first item.
+    const newer = `Strike (40 points)
+Test Legion
+OTHER DATASHEETS
+Strike Team 40 points
+• 1x Trooper
+• 1x Rifle
+1x Knife
+• 1x Gunslinger
+• 1x Rifle
+1x Knife`;
+    const n = buildImportedList(parseListText(newer), g);
+    expect(n.notes).toEqual(r.notes);
+    expect(n.list.units[0]!.models).toBe(2);
   });
 
   it('reads back its own export', () => {

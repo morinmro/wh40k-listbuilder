@@ -84,7 +84,7 @@ function editDistance(a: string, b: string): number {
 }
 
 /** Loadout and option item names, split where two items are written as one ("Solitaire weapons, flip belt"). */
-function namedItems(ds: Datasheet): string[] {
+export function namedItems(ds: Datasheet): string[] {
   const names = loadoutItems(ds.loadoutHtml).flatMap((l) => l.items.map((i) => parseLoadoutItem(i).name));
   for (const o of ds.wargearOptions ?? []) if (o.kind === 'choice') names.push(...o.choices.flat().map((i) => i.name), ...o.replaces.map((i) => i.name));
   const byKey = new Map<string, string>();

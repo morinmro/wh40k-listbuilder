@@ -26,11 +26,13 @@ import { BATTLE_SIZES, newId, newList, type ArmyList, type ListUnit } from '../m
 import { datasheetChapter, type FactionIndex } from '../model/faction.ts';
 import { compositionChoices, modelCounts } from '../model/composition.ts';
 import { defaultSize, sizeChoices, unitPoints } from '../model/points.ts';
-import { itemKey, optionMax, partKeyMatches, unitLoadout, type Gear } from '../model/wargear.ts';
+import { itemKey, namedItems, optionMax, partKeyMatches, unitLoadout, type Gear } from '../model/wargear.ts';
 
 export interface ParsedItem {
   n: number;
   name: string;
+  /** A bulleted line followed straight away by another: in newer exports, a model line. */
+  lead?: boolean;
 }
 
 export interface ParsedModel extends ParsedItem {
@@ -86,7 +88,7 @@ export function parseListText(text: string): ParsedList {
   const flush = () => {
     if (unit && pending) {
       if (pending.gear.length) unit.models.push(pending);
-      else unit.gear.push({ n: pending.n, name: pending.name });
+      else unit.gear.push({ n: pending.n, name: pending.name, ...(pending.lead ? { lead: true } : {}) });
     }
     pending = null;
   };
@@ -116,6 +118,7 @@ export function parseListText(text: string): ParsedList {
       else if ((m = COUNT.exec(body))) {
         flush();
         pending = { n: Number(m[1]), name: itemName(m[2]!), gear: [] };
+        if (BULLET.test(lines[i + 1] ?? '') && COUNT.test(lines[i + 1]!.replace(BULLET, ''))) pending.lead = true;
       } else {
         flush();
         unit.gear.push({ n: 1, name: body });
@@ -394,6 +397,8 @@ interface BuiltUnit {
   score: number;
   /** Other sizes with the same number of models, to try when this one doesn't match. */
   otherSizes: number[];
+  /** Model lines in the text naming no model of this datasheet. */
+  unknownModels: ParsedModel[];
 }
 
 /** A list unit for one datasheet from the text (not yet added to the list). */
@@ -403,13 +408,28 @@ function buildUnit(list: ArmyList, f: FactionIndex, ds: Datasheet, parsed: Parse
   const isModel = (it: ParsedItem) => names.some((n) => itemKey(n) === itemKey(it.name)) && !ds.weapons.some((w) => itemKey(w.name) === itemKey(it.name));
   // Newer exports list a model's gear after it rather than under it: gear that follows a
   // model line belongs to that model; gear before any model line is the unit's.
+  // In that layout a model line is followed straight away by its first item, so such a
+  // line naming no weapon or wargear of the datasheet is a model under a name it lacks.
+  const gearKeys = [...ds.weapons.map((w) => w.name.split(' - ')[0]!), ...namedItems(ds)].map(itemKey);
+  const isGear = (it: ParsedItem) => gearKeys.some((k) => near(k, itemKey(it.name)));
+  const newLayout = parsed.gear.some(isModel);
   const unitGear: ParsedItem[] = [];
   const extraModels: ParsedModel[] = [];
   for (const g of parsed.gear) {
-    if (isModel(g)) extraModels.push({ ...g, gear: [] });
+    if (isModel(g) || (newLayout && g.lead && !isGear(g))) extraModels.push({ n: g.n, name: g.name, gear: [] });
     else (extraModels.at(-1)?.gear ?? unitGear).push(g);
   }
-  const p: ParsedUnit = { ...parsed, gear: unitGear, models: [...parsed.models, ...extraModels] };
+  const known = [ds.name, ...names, ...ds.models.map((m) => m.name)];
+  const unknownModels = [...parsed.models, ...extraModels].filter((m) => !matchPart(known, (x) => x, m.name));
+  // A model the datasheet doesn't have: its gear can't be checked per model type, so every
+  // model's gear counts toward the whole unit only.
+  const p: ParsedUnit = unknownModels.length
+    ? {
+        ...parsed,
+        gear: [...unitGear, ...parsed.models.flatMap((m) => m.gear), ...extraModels.flatMap((m) => m.gear)],
+        models: [...parsed.models, ...extraModels].map((m) => ({ ...m, gear: [] })),
+      }
+    : { ...parsed, gear: unitGear, models: [...parsed.models, ...extraModels] };
 
   const counted = p.models.reduce((s, m) => s + m.n, 0);
   const sizes = sizeChoices(ds, null);
@@ -452,7 +472,7 @@ function buildUnit(list: ArmyList, f: FactionIndex, ds: Datasheet, parsed: Parse
   }
   const ours = unitPoints(withUnit, unit, f).total;
   const score = (left >= 1 ? 1 : 0) + (parsed.points != null && ours !== parsed.points ? 1 : 0) + (sizeNote ? 1 : 0);
-  return { unit, ds, sizeNote, left, ours, score, otherSizes: size == null ? fits.filter((s) => s !== models) : [] };
+  return { unit, ds, sizeNote, left, ours, score, otherSizes: size == null ? fits.filter((s) => s !== models) : [], unknownModels };
 }
 
 /** Turn a parsed list into an army list for this faction, noting anything that didn't match. */
@@ -520,8 +540,10 @@ export function buildImportedList(parsed: ParsedList, f: FactionIndex): ImportRe
         if (b.score === 0) break tries;
       }
     }
-    const { unit, ds, sizeNote, left, ours } = pick!;
+    const { unit, ds, sizeNote, left, ours, unknownModels } = pick!;
     list.units.push(unit);
+    for (const m of unknownModels)
+      notes.push(`${ds.name}: the datasheet has no model called "${m.name}" (${m.n}x in the text); its gear was matched against the whole unit.`);
     if (sizeNote) notes.push(sizeNote);
     if (p.enhancement && !unit.enhancementId) notes.push(`${ds.name}: enhancement not found: ${p.enhancement}.`);
     if (left >= 1) notes.push(`${ds.name}: wargear doesn't fully match the text; check it in the unit editor.`);
