@@ -50,6 +50,21 @@ describe('choosing weapons for a pairing', () => {
     expect(chooseWeapons([aw('rifle', [prof('Rifle')], [['Trooper', 9]])], 'fight', tgt(4, 3), situation({ phase: 'fight' }))).toEqual([]);
   });
 
+  it('fights with every model of a type, best weapon first', () => {
+    const models = new Map([['Trooper', 5]]);
+    // 2 of 5 swapped their chainsword for a fist: all 5 fight.
+    const chain = { ...aw('chain', [melee('Chainsword', { A: '3', S: '4' })], [['Trooper', 3]]), partModels: models };
+    const fist = { ...aw('fist', [melee('Fist', { A: '3', S: '8', AP: '-2', D: '2' })], [['Trooper', 2]]), partModels: models };
+    const out = chooseWeapons([chain, fist], 'fight', tgt(4, 3), situation({ phase: 'fight' }));
+    expect(out.map((w) => [w.name, w.count])).toEqual([['Chainsword', 3], ['Fist', 2]]);
+    // Models carrying two of a melee weapon fight with one of them.
+    const pair = { ...aw('pair', [melee('Scalpel')], [['Trooper', 10]]), partModels: models };
+    expect(chooseWeapons([pair], 'fight', tgt(4, 3), situation({ phase: 'fight' }))[0]!.count).toBe(5);
+    // Without model counts, only the best weapon's carriers fight (as before).
+    const unknown = chooseWeapons([aw('chain', [melee('Chainsword')], [['Trooper', 3]]), aw('fist', [melee('Fist', { S: '8' })], [['Trooper', 2]])], 'fight', tgt(4, 3), situation({ phase: 'fight' }));
+    expect(unknown.map((w) => [w.name, w.count])).toEqual([['Fist', 2]]);
+  });
+
   it('estimates damage that rises with a weaker target', () => {
     const w = toWeapon(prof('Gun', { A: '4', S: '5', AP: '-1' }), 1)!;
     expect(expectedDamage(w, tgt(4, 3), situation())).toBeGreaterThan(expectedDamage(w, tgt(6, 2), situation()));

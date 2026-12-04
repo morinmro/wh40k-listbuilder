@@ -10,6 +10,8 @@ export function singular(name: string): string {
   return name.replace(/(\S+)$/, (w) => {
     if (/men$/i.test(w)) return w.replace(/men$/i, 'man');
     if (/ies$/i.test(w)) return w.replace(/ies$/i, 'y');
+    // "Heroes" -> "Hero", "Salvoes" -> "Salvo" (not "Shoes" or "Throes").
+    if (/oes$/i.test(w) && w.length >= 6 && !/^(?:shoes|throes)$/i.test(w)) return w.slice(0, -2);
     if (/(ss|us|is|ws)$/i.test(w)) return w;
     return w.replace(/s$/i, '');
   });
@@ -31,9 +33,16 @@ function plain(html: string): string {
 
 /** "The Exarch is equipped with: a; b. Every Fire Dragon is equipped with: c." */
 export function loadoutItems(loadoutHtml: string): { who: string; items: string[] }[] {
-  const text = plain(loadoutHtml);
+  // A line break before the next "X is equipped with:" ends the item list, so a line missing
+  // its full stop ("...; dirk") doesn't run into the next. Other line breaks are spaces (a
+  // list can carry on over one).
+  const text = loadoutHtml
+    .split(/<br\s*\/?>/i)
+    .map(plain)
+    .filter(Boolean)
+    .reduce((acc, line) => (!acc ? line : `${acc}${/(?:is|are) equipped with/i.test(line) ? '\n' : ' '}${line}`), '');
   const out: { who: string; items: string[] }[] = [];
-  for (const m of text.matchAll(/([^.:]*?)\s*(?:is|are) equipped with:\s*([^.]*)\.?/gi)) {
+  for (const m of text.matchAll(/([^.:\n]*?)\s*(?:is|are) equipped with:\s*([^.\n]*)\.?/gi)) {
     const items = (m[2] ?? '').split(';').map((s) => s.trim()).filter(Boolean);
     if (items.length) out.push({ who: (m[1] ?? '').trim(), items });
   }

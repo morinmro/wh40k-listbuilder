@@ -52,6 +52,8 @@ export interface AttackerWeapon {
   profiles: WeaponProfile[];
   /** How many each model type carries (part name; '' = held by the unit). */
   parts: Map<string, number>;
+  /** How many models of each of those types the unit has (to fill each type's melee attacks). */
+  partModels?: Map<string, number>;
 }
 
 /** Weapons a list unit carries, from its configured loadout, with counts. */
@@ -70,6 +72,7 @@ export function unitWeapons(ds: Datasheet, unit: ListUnit): AttackerWeapon[] {
         counts.set(p, m);
       }
     }
+  const partModels = new Map(lo.parts.map((p) => [p.name, p.count]));
   const byBase = new Map<string, AttackerWeapon>();
   for (const w of ds.weapons) {
     const base = weaponBaseName(w.name);
@@ -81,7 +84,7 @@ export function unitWeapons(ds: Datasheet, unit: ListUnit): AttackerWeapon[] {
     const key = `${unit.uid}:${wk}:${w.type}`;
     const cur = byBase.get(key);
     if (cur) cur.profiles.push(w);
-    else byBase.set(key, { key, unitName: ds.name, baseName: base, count: n, kind: w.type, profiles: [w], parts });
+    else byBase.set(key, { key, unitName: ds.name, baseName: base, count: n, kind: w.type, profiles: [w], parts, partModels });
   }
   return [...byBase.values()];
 }

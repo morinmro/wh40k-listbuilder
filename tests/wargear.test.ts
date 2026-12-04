@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Datasheet, WargearOption } from '../src/shared/types.ts';
 import { applyDuplicateFootnotes, parseWargearOption } from '../scripts/import/wargear.ts';
-import { unitLoadout, optionMax, defaultLoadout, weaponNameCheck } from '../src/model/wargear.ts';
+import { unitLoadout, optionMax, defaultLoadout, weaponNameCheck, loadoutItems, singular } from '../src/model/wargear.ts';
 import type { ListUnit } from '../src/model/list.ts';
 
 // Synthetic sentences in the shapes the data uses; no Games Workshop text.
@@ -222,5 +222,47 @@ describe('pairing leftover names with unused weapon profiles', () => {
     const lo = unitLoadout(d, unit(5, { 1: [1] }));
     expect(lo.problems).toEqual([]);
     expect(gear(lo, 0)).toEqual({ Axe: 1 });
+  });
+});
+
+describe('reading loadout lines', () => {
+  it('ends a line missing its full stop at the next "is equipped with"', () => {
+    const html = '<b>The Boss is equipped with:</b> pistol; blade.<br><br><b>1 Hero is equipped with:</b> laspistol; dirk<br><br><b>1 Hero is equipped with:</b> bolt pistol; axe.';
+    expect(loadoutItems(html)).toEqual([
+      { who: 'The Boss', items: ['pistol', 'blade'] },
+      { who: '1 Hero', items: ['laspistol', 'dirk'] },
+      { who: '1 Hero', items: ['bolt pistol', 'axe'] },
+    ]);
+  });
+  it('carries a list on over a line break that starts no new line', () => {
+    expect(loadoutItems('<b>This model is equipped with:</b> 1 big gun;<br>1 small gun; 1 feet.')).toEqual([{ who: 'This model', items: ['1 big gun', '1 small gun', '1 feet'] }]);
+  });
+  it('leaves notes after the full stop out', () => {
+    const html = '<b>Every model is equipped with:</b> rifle; knife.<br><br><i>This unit can have two Leaders. If it does, more happens.</i>';
+    expect(loadoutItems(html)).toEqual([{ who: 'Every model', items: ['rifle', 'knife'] }]);
+  });
+  it('reads a heading whose bold runs into the list', () => {
+    expect(loadoutItems('<b>Every Sergeant is equipped with:</b> pistol. <br><br><b>Every Trooper is equipped with: rifle;</b> knife.')).toEqual([
+      { who: 'Every Sergeant', items: ['pistol'] },
+      { who: 'Every Trooper', items: ['rifle', 'knife'] },
+    ]);
+  });
+});
+
+describe('singular', () => {
+  it('handles -oes plurals', () => {
+    expect(['Heroes', "Boss's Heroes", 'Stinger salvoes', 'Torpedoes'].map(singular)).toEqual(['Hero', "Boss's Hero", 'Stinger salvo', 'Torpedo']);
+    expect(['shoes', 'throes', 'foes'].map(singular)).toEqual(['shoe', 'throe', 'foe']);
+  });
+  it('gives each model type in a "Heroes" unit its own gear', () => {
+    const d = ds({
+      compositions: [[{ line: 1, min: 1, max: 1, name: 'Boss' }, { line: 2, min: 2, max: 2, name: 'Boss’s Heroes' }]],
+      loadoutHtml: '<b>Boss is equipped with:</b> pistol; blade.<br><br><b>1 Boss’s Hero is equipped with:</b> rifle; dirk<br><br><b>1 Boss’s Hero is equipped with:</b> rifle; banner.',
+    });
+    const parts = defaultLoadout(d, 0, 3).map((p) => [p.name, p.count, Object.fromEntries([...p.gear.values()].map((g) => [g.name, g.n]))]);
+    expect(parts).toEqual([
+      ['Boss', 1, { Pistol: 1, Blade: 1 }],
+      ['Boss’s Hero', 2, { Rifle: 2, Dirk: 1, Banner: 1 }],
+    ]);
   });
 });

@@ -149,8 +149,9 @@ function bestProfile(w: AttackerWeapon, target: Target, sit: Situation): { weapo
 /**
  * The weapons an attacker uses against a target in a phase.
  * - Shooting: every ranged weapon (pistols only on models with no other gun), in its best mode.
- * - Fight: each model type fights with its best melee weapon against this target, plus any
- *   Extra Attacks weapons.
+ * - Fight: each model fights with its best melee weapon against this target, plus any Extra
+ *   Attacks weapons. Within a model type, the models carrying the best weapon use it, then
+ *   those carrying the next best, until every model of the type is fighting.
  */
 export function chooseWeapons(weapons: AttackerWeapon[], phase: Phase, target: Target, sit: Situation): Weapon[] {
   const kind = phase === 'fight' ? 'Melee' : 'Ranged';
@@ -166,8 +167,16 @@ export function chooseWeapons(weapons: AttackerWeapon[], phase: Phase, target: T
     for (const t of types) {
       const [unit, part] = t.split('\u0000') as [string, string];
       const carried = own.filter((w) => unitOf(w) === unit && (w.parts.get(part) ?? 0) > 0);
-      const main = carried.filter((w) => !isExtraAttacks(w)).sort((a, b) => (best.get(b)?.score ?? 0) - (best.get(a)?.score ?? 0))[0];
-      for (const w of [...(main ? [main] : []), ...carried.filter(isExtraAttacks)]) counts.set(w, (counts.get(w) ?? 0) + w.parts.get(part)!);
+      const ranked = carried.filter((w) => !isExtraAttacks(w)).sort((a, b) => (best.get(b)?.score ?? 0) - (best.get(a)?.score ?? 0));
+      // Models of this type; unknown -> as many as carry the best weapon (only it is used).
+      let left = ranked[0]?.partModels?.get(part) ?? ranked[0]?.parts.get(part) ?? 0;
+      for (const w of ranked) {
+        const n = Math.min(w.parts.get(part)!, left);
+        if (n > 0) counts.set(w, (counts.get(w) ?? 0) + n);
+        left -= n;
+        if (left <= 0) break;
+      }
+      for (const w of carried.filter(isExtraAttacks)) counts.set(w, (counts.get(w) ?? 0) + w.parts.get(part)!);
     }
   }
   const out: Weapon[] = [];
