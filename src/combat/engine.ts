@@ -509,7 +509,8 @@ export function simulate(
         if (o === 2) {
           st.critWounds++;
           if (cfg.dev) {
-            mortalPackets.push(Math.max(0, rollDice(w.damage, rng) + cfg.melta));
+            // Damage modifiers (e.g. -1 Damage) apply to Devastating Wounds, unlike other mortal wounds.
+            mortalPackets.push(Math.max(1, rollDice(w.damage, rng) + cfg.melta + cfg.damageMod));
             continue;
           }
           wounds++;

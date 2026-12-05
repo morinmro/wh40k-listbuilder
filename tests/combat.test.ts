@@ -108,6 +108,15 @@ describe('combat engine', () => {
     close(r.meanKilled, 1);
   });
 
+  it('applies damage modifiers to Devastating Wounds, never below 1', () => {
+    // S3 vs T6 wounds on 6+, all critical: 6 torrent attacks average 1 devastating wound.
+    const dev = (d: string, damageMod: number) =>
+      run(weapon({ a: '6', abil: 'torrent, devastating wounds', s: 3, d }), target({ n: 10, t: 6, w: 2, sv: 2 }), { damageMod }).perWeapon[0]!;
+    close(dev('2', -1).mortal, 1); // 2 - 1 = 1 per wound
+    close(dev('1', -1).mortal, 1); // never below 1
+    close(dev('2', 1).mortal, 3);
+  });
+
   it("doesn't spill damage between models", () => {
     const r = run(weapon({ abil: 'torrent', s: 12, ap: -3, d: 'D6+1' }), target({ n: 20, t: 5, w: 2, sv: 3 }));
     close(r.meanKilled, 6 * (5 / 6) * (5 / 6));
