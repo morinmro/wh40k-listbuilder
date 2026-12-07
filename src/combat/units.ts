@@ -6,7 +6,7 @@ import type { Datasheet, Enhancement, WeaponProfile } from '../shared/types.ts';
 import { parseAttackBonuses, type AttackBonus } from './bonuses.ts';
 import type { ArmyList, ListUnit } from '../model/list.ts';
 import { modelCounts } from '../model/composition.ts';
-import { itemKey, partKeyMatches, unitLoadout, type Gear } from '../model/wargear.ts';
+import { itemKey, partKeyMatches, unitLoadout, weaponItemMatcher, type Gear } from '../model/wargear.ts';
 import { parseAbilities, parseDice, type ModelGroup, type Target, type Weapon } from './engine.ts';
 import { choiceSection } from '../model/abilityOptions.ts';
 
@@ -74,11 +74,12 @@ export function unitWeapons(ds: Datasheet, unit: ListUnit): AttackerWeapon[] {
     }
   const partModels = new Map(lo.parts.map((p) => [p.name, p.count]));
   const byBase = new Map<string, AttackerWeapon>();
+  const matches = weaponItemMatcher(ds);
   for (const w of ds.weapons) {
     const base = weaponBaseName(w.name);
     const wk = itemKey(base);
     const parts = new Map<string, number>();
-    for (const [k, m] of counts) if (near(wk, k)) for (const [part, c] of m) parts.set(part, (parts.get(part) ?? 0) + c);
+    for (const [k, m] of counts) if (matches(wk, k)) for (const [part, c] of m) parts.set(part, (parts.get(part) ?? 0) + c);
     const n = [...parts.values()].reduce((a, b) => a + b, 0);
     if (!n) continue;
     const key = `${unit.uid}:${wk}:${w.type}`;

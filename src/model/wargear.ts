@@ -71,7 +71,17 @@ export type Gear = Map<string, { name: string; n: number }>;
 /** "Plasma Pistol - Supercharge" -> "Plasma Pistol" */
 const profileBase = (n: string) => n.split(/\s+[–-]\s+/)[0]!.trim();
 /** Same weapon by key, as the calculators match them (exact, or one name ends the other). */
-const keysMatch = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.endsWith(b) || b.endsWith(a) || a.startsWith(b)));
+export const keysMatch = (a: string, b: string) => a === b || (Math.min(a.length, b.length) >= 4 && (a.endsWith(b) || b.endsWith(a) || a.startsWith(b)));
+
+/**
+ * Whether a carried item (by key) is a weapon of this datasheet (by its profile's base-name
+ * key). An item that names one of the datasheet's weapons exactly is that weapon alone:
+ * "boltgun" isn't also a "condemnor boltgun". Loose matching is only for misspelt names.
+ */
+export function weaponItemMatcher(ds: Datasheet): (weaponKey: string, itemKey: string) => boolean {
+  const exact = new Set(ds.weapons.map((w) => itemKey(profileBase(w.name))));
+  return (wk, k) => wk === k || (!exact.has(k) && keysMatch(wk, k));
+}
 
 function editDistance(a: string, b: string): number {
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j);

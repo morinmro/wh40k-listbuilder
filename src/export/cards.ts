@@ -10,7 +10,7 @@ import { unitPoints } from '../model/points.ts';
 import { BROWSER_GROUPS, browserGroupOf } from '../model/sections.ts';
 import { listGrants, titleCase, unitKeywords } from '../model/keywords.ts';
 import { extraKeywords, type ExtraKeyword } from '../model/extraKeywords.ts';
-import { itemKey, loadoutSummary, unitLoadout, type SummaryLine } from '../model/wargear.ts';
+import { itemKey, loadoutSummary, unitLoadout, weaponItemMatcher, type SummaryLine } from '../model/wargear.ts';
 
 export interface UnitCard {
   /** Identical units share a key when cards are combined. */
@@ -95,15 +95,16 @@ function carriedItems(ds: Datasheet, unit: ListUnit): { key: string; name: strin
 /** The weapon profiles, wargear abilities and leftover items for what the unit carries. */
 export function cardGear(ds: Datasheet, unit: ListUnit) {
   const items = carriedItems(ds, unit);
+  const isWeapon = weaponItemMatcher(ds);
   const weapons = ds.weapons.filter((w) => {
     const wk = itemKey(baseName(w.name));
-    return items.some((i) => near(wk, i.key));
+    return items.some((i) => isWeapon(wk, i.key));
   });
   const wargearAbilities = ds.abilities.filter(
     (a) => /^wargear/i.test(a.type) && items.some((i) => near(itemKey(a.name), i.key)),
   );
   const otherWargear = items
-    .filter((i) => !weapons.some((w) => near(itemKey(baseName(w.name)), i.key)))
+    .filter((i) => !weapons.some((w) => isWeapon(itemKey(baseName(w.name)), i.key)))
     .filter((i) => !wargearAbilities.some((a) => near(itemKey(a.name), i.key)))
     .map((i) => i.name);
   return {

@@ -5,6 +5,7 @@ import { newList, type ArmyList, type ListUnit } from '../src/model/list.ts';
 import { buildCards, cardGear, cardKeywords, summaryRows } from '../src/export/cards.ts';
 import { backupText, dedupeNames, parseBackup } from '../src/export/backup.ts';
 import { parseWargearOption } from '../scripts/import/wargear.ts';
+import { unitWeapons } from '../src/combat/units.ts';
 
 // Synthetic fixtures only: no Games Workshop data.
 
@@ -47,6 +48,12 @@ describe('unit cards', () => {
     expect(g.weapons.melee.map((w) => w.name)).toEqual(['Armoured tracks']);
     expect(g.wargearAbilities).toEqual([]);
     expect(cardGear(tank, u('b', { 2: [1] })).wargearAbilities.map((a) => a.name)).toEqual(['Smoke launcher']);
+  });
+  it("don't show a weapon whose name only ends with a carried item's name", () => {
+    // "lascannon" is the Lascannon, not also the Twin lascannon (an option the tank lacks).
+    const twin = { ...tank, weapons: [...tank.weapons, weapon('Twin lascannon', 'Ranged', 6)] };
+    expect(cardGear(twin, u('a')).weapons.ranged.map((w) => w.name)).toEqual(['Battle cannon', 'Lascannon']);
+    expect(unitWeapons(twin, u('a')).map((w) => w.baseName)).toEqual(['Battle cannon', 'Lascannon', 'Armoured tracks']);
   });
   it('combine identical units on request, keeping each copy’s points', () => {
     const l = list([u('a'), u('b'), u('c'), u('d', { 1: [1, 0] })]);
