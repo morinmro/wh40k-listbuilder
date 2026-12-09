@@ -8,10 +8,12 @@ import { grantedKeywords, listGrants, unitKeywords } from '../model/keywords.ts'
 import { BROWSER_GROUPS, browserGroupOf } from '../model/sections.ts';
 import { loadPref, savePref } from '../data/storage.ts';
 import { DatasheetView } from './DatasheetView.tsx';
+import { sourcesFor, tracksFaction, type Collection } from '../model/collection.ts';
 
 interface Props {
   list: ArmyList;
   f: FactionIndex;
+  collection: Collection;
   onAdd: (ds: Datasheet) => void;
 }
 
@@ -26,8 +28,14 @@ function fromPoints(ds: Datasheet, ally = false): number | null {
   return sizes.length ? Math.min(...sizes.map((s) => s.cost)) : null;
 }
 
-export function UnitBrowser({ list, f, onAdd }: Props) {
+export function UnitBrowser({ list, f, collection, onAdd }: Props) {
   const [query, setQuery] = useState('');
+  const tracking = tracksFaction(collection, list.factionId);
+  const [ownedOnlyPref, setOwnedOnly] = useState(() => loadPref('ownedOnly', false));
+  const ownedOnly = tracking && ownedOnlyPref;
+  /** Units owned that can be fielded as this datasheet (its own and those that count as it). */
+  const ownedFor = (d: Datasheet) => sourcesFor(collection, d.id).reduce((s, id) => s + (collection.owned[id] ?? 0), 0);
+  const isOwned = (d: Datasheet) => !ownedOnly || ownedFor(d) > 0;
   const [showLegends, setShowLegends] = useState(() => loadPref('showLegends', false));
   const [showAllies, setShowAllies] = useState(() => loadPref('showAllies', true));
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -49,7 +57,7 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
 
   const allyChapters = useMemo(() => listChapterAllies(list, f).map((a) => a.chapter), [list, f]);
   const q = query.trim().toLowerCase();
-  const matches = (d: Datasheet) => (showLegends || !d.isLegends) && (!q || d.name.toLowerCase().includes(q) || d.keywords.some((k) => k.keyword.toLowerCase() === q));
+  const matches = (d: Datasheet) => isOwned(d) && (showLegends || !d.isLegends) && (!q || d.name.toLowerCase().includes(q) || d.keywords.some((k) => k.keyword.toLowerCase() === q));
   const visible = f.data.datasheets
     .filter((d) => showLegends || !d.isLegends)
     .filter((d) => {
@@ -63,6 +71,7 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
       return !needs.length || needs.some((a) => list.detachmentIds.includes(a.detachment.id));
     })
     .filter((d) => !q || d.name.toLowerCase().includes(q) || d.keywords.some((k) => k.keyword.toLowerCase() === q))
+    .filter(isOwned)
     .sort((a, b) => a.name.localeCompare(b.name));
   const hiddenLegends = showLegends ? 0 : f.data.datasheets.filter((d) => d.isLegends).length;
 
@@ -97,6 +106,19 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
           />
           Show Legends{hiddenLegends ? ` (${hiddenLegends} hidden)` : ''}
         </label>
+        {tracking && (
+          <label className="toggle small" title="Only units your collection can field">
+            <input
+              type="checkbox"
+              checked={ownedOnly}
+              onChange={(e) => {
+                setOwnedOnly(e.target.checked);
+                savePref('ownedOnly', e.target.checked);
+              }}
+            />
+            Owned only
+          </label>
+        )}
         {f.allyGroups.length > 0 && (
           <label className="toggle small">
             <input
@@ -141,6 +163,8 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
                 const { limit } = copyLimit(list, f, grants, d);
                 const granted = grantedKeywords(grants, d);
                 const pts = fromPoints(d, ally);
+                // The "own N" tag shows only with Owned only ticked.
+                const owned = ownedOnly ? ownedFor(d) : 0;
                 return (
                   <li key={d.id}>
                     <div className="browser-row">
@@ -150,6 +174,9 @@ export function UnitBrowser({ list, f, onAdd }: Props) {
                         {granted.map((g) => (
                           <span key={g.keyword} className="tag granted" title={`From ${g.source}: ${g.grant.rule}`}>{g.keyword}</span>
                         ))}
+                        {owned > 0 && (
+                          <span className="tag owned" title={`Your collection can field ${owned} unit${owned === 1 ? '' : 's'} as this`}>own {owned}</span>
+                        )}
                       </button>
                       <span className="muted small">{pts === null ? 'no pts' : `${pts}`}</span>
                       <span className={`small ${n > limit ? 'bad' : 'muted'}`}>{n}/{limit}</span>

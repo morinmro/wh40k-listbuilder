@@ -40,6 +40,8 @@ export interface ArmyList {
   author?: string | null;
   /** The event it's for (optional). */
   event?: string | null;
+  /** false: don't note units the model collection can't cover (on when unset). */
+  checkCollection?: boolean;
   units: ListUnit[];
   createdAt: string;
   updatedAt: string;

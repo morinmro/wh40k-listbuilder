@@ -9,12 +9,20 @@ import { FactionIndex } from '../model/faction.ts';
 import { listPoints } from '../model/points.ts';
 import { loadFactionIndex } from '../data/load.ts';
 import { loadPref, savePref } from '../data/storage.ts';
+import { collectionSize, type Collection } from '../model/collection.ts';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 import { Motto } from './Motto.tsx';
 
 interface Props {
   index: DataIndex;
   lists: ArmyList[];
+  collection: Collection;
+  /** Open the collection page. */
+  onCollection: () => void;
+  onReplaceCollection: (c: Collection) => void;
+  /** Lists or the collection changed since the last "Back up all" (or there never was one). */
+  needsBackup: boolean;
+  onBackedUp: () => void;
   onOpen: (id: string) => void;
   onCreate: (l: ArmyList) => void;
   onDelete: (id: string) => void;
@@ -49,7 +57,10 @@ function useListPoints(lists: ArmyList[]): Map<string, number | null> {
   }, [lists, byFaction]);
 }
 
-export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, onImport, onMatchup, onCombat }: Props) {
+export function Home({
+  index, lists, collection, onCollection, onReplaceCollection, needsBackup, onBackedUp,
+  onOpen, onCreate, onDelete, onDuplicate, onImport, onMatchup, onCombat,
+}: Props) {
   const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const importFile = async (file: File) => {
@@ -61,10 +72,20 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
     const known = new Set(index.factions.map((x) => x.id));
     const usable = result.lists.filter((l) => known.has(l.factionId));
     const skipped = result.lists.length - usable.length;
-    onImport(dedupeNames(usable, lists));
+    if (usable.length) onImport(dedupeNames(usable, lists));
+    // A collection in the file replaces the saved one: ask first unless there's none yet.
+    let collectionNote = '';
+    if (result.collection) {
+      const units = collectionSize(result.collection);
+      const replace =
+        !Object.keys(collection.owned).length ||
+        confirm(`This file has a model collection (${units} units). Replace your current collection (${collectionSize(collection)} units) with it?`);
+      if (replace) onReplaceCollection(result.collection);
+      collectionNote = replace ? ` Collection restored (${units} units).` : ' Kept your current collection.';
+    }
     setImportMsg({
-      ok: usable.length > 0,
-      text: `Imported ${usable.length} list${usable.length === 1 ? '' : 's'}` + (skipped ? `; skipped ${skipped} for factions not in your data` : '') + '.',
+      ok: usable.length > 0 || !!result.collection,
+      text: `Imported ${usable.length} list${usable.length === 1 ? '' : 's'}` + (skipped ? `; skipped ${skipped} for factions not in your data` : '') + '.' + collectionNote,
     });
   };
   const [textOpen, setTextOpen] = useState(false);
@@ -209,6 +230,9 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
         <div className="lists-head">
           <h2>Your lists</h2>
           <span className="row-actions">
+            <button className="ghost" onClick={onCollection} title="The models you own">
+              Collection{collectionSize(collection) ? ` (${collectionSize(collection)})` : ''}
+            </button>
             <button className="ghost" onClick={onCombat} title="Simulate one unit attacking another">Combat</button>
             <button
               className="ghost"
@@ -220,7 +244,17 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
             </button>
             <button className="ghost" aria-expanded={textOpen} onClick={() => setTextOpen((o) => !o)}>Import text or link</button>
             <button className="ghost" onClick={() => fileInput.current?.click()}>Import (.json)</button>
-            <button className="ghost" disabled={!lists.length} onClick={() => downloadFile(backupFilename(lists), backupText(lists), 'application/json')}>Back up all</button>
+            <button
+              className="ghost"
+              disabled={!lists.length && !collectionSize(collection)}
+              title="Save every list and your collection to a file"
+              onClick={() => {
+                downloadFile(backupFilename(lists, true), backupText(lists, collection), 'application/json');
+                onBackedUp();
+              }}
+            >
+              Back up all
+            </button>
           </span>
           <input
             ref={fileInput}
@@ -234,6 +268,12 @@ export function Home({ index, lists, onOpen, onCreate, onDelete, onDuplicate, on
             }}
           />
         </div>
+        {needsBackup && (
+          <p className="warn small backup-reminder">
+            Your lists and collection are saved only in this browser, and they've changed since your last backup.
+            Use <b>Back up all</b> to keep a copy in a file.
+          </p>
+        )}
         {importMsg && <p className={importMsg.ok ? 'good small' : 'bad small'}>{importMsg.text}</p>}
         {textOpen && (
           <div className="import-text">

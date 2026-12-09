@@ -1,4 +1,5 @@
 import type { ArmyList } from '../model/list.ts';
+import { emptyCollection, readCollection, type Collection } from '../model/collection.ts';
 
 /**
  * Lists are saved in this browser's local storage. They stay on this machine
@@ -21,6 +22,26 @@ export function loadLists(): ArmyList[] {
 export function saveLists(lists: ArmyList[]): boolean {
   try {
     localStorage.setItem(LISTS_KEY, JSON.stringify(lists));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const COLLECTION_KEY = 'wh40k-listbuilder:collection:v1';
+
+export function loadCollection(): Collection {
+  try {
+    const raw = localStorage.getItem(COLLECTION_KEY);
+    return (raw && readCollection(JSON.parse(raw))) || emptyCollection();
+  } catch {
+    return emptyCollection();
+  }
+}
+
+export function saveCollection(c: Collection): boolean {
+  try {
+    localStorage.setItem(COLLECTION_KEY, JSON.stringify(c));
     return true;
   } catch {
     return false;

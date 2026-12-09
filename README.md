@@ -53,7 +53,8 @@ The **Export** menu in the builder offers:
   weapons and wargear that unit actually has. Identical units can share one card.
   Choose "Save as PDF" in the print dialog for a file.
 - **Save backup (.json)**: re-import it from the home page (**Import (.json)**),
-  which always adds new lists and never overwrites. **Back up all** saves every list.
+  which always adds new lists and never overwrites. **Back up all** saves every list and
+  your model collection; importing that file offers to restore the collection too.
 
 **Import text or link** on the home page reads a list in the official app's text format (as
 exported by that app, this one, or other builders that use it) and adds it as a new list:
@@ -74,7 +75,21 @@ Faction. They show on the
 home page and the printed roster and are kept in backups; the .txt export leaves them out, as
 the official format has no place for them.
 
-Lists live in this browser's storage, so keep a backup before clearing browser data.
+Lists live in this browser's storage, so keep a backup before clearing browser data. The home
+page reminds you when lists or your collection have changed since the last **Back up all**.
+
+## Model collection
+
+**Collection** on the home page records how many units of each datasheet you own, one faction
+at a time. A datasheet can also **count as** others, from any faction (a magnetised kit, a
+proxy): each unit you own then fills one place in a list as itself or as one of those.
+
+Once you've recorded units for a faction, its lists show a note in the list checks for any unit
+the collection can't cover (owned units are shared out across the whole list, so a kit that
+counts as two datasheets fills only one place), and the unit picker gets an **Owned only**
+filter, which also shows how many of each you own. These are notes, not problems: owning models isn't a
+matched-play rule. A list's **Check collection** box (in its header) turns the notes off for that
+list, e.g. for a list of models you're thinking of buying.
 
 ## Themes and mottos
 
@@ -212,7 +227,8 @@ tests/            Unit tests
 - [ ] Verify the Space Marine chapter rules: choosing a chapter hides and flags other chapters' units; without a chapter, mixing chapters is flagged; a chapter detachment needs its chapter. Saga of the Beastslayer, Blade of Ultramar, Medusa's Wrath and Shadowmark Talon name no chapter in their rules, so they are open to any chapter. Detachments whose rules let you include another chapter's units (Deathwatch Support) are open to any chapter, and checks apply their points cap and Warlord limit
 - [x] Home page: filter lists by Author, Event and Faction
 - [x] A default Author for new lists (the Author field in New list is remembered)
-- Later: data-change warnings for saved lists, more export formats, saved list versions, list comparison, collection tracking
+- [x] Model collection: units owned per datasheet, "counts as" for proxies and magnetised kits, notes on lists it can't cover, an Owned only filter, and a backup reminder
+- Later: data-change warnings for saved lists, more export formats, saved list versions, list comparison
 
 ## License
 

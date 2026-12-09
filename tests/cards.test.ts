@@ -104,7 +104,7 @@ describe('backups', () => {
     expect('lists' in parseBackup(JSON.stringify(list([u('a')])))).toBe(true);
     expect('lists' in parseBackup(JSON.stringify([list([u('a')])]))).toBe(true);
     expect(parseBackup('not json')).toEqual({ error: "This file isn't valid JSON." });
-    expect(parseBackup('{"hello":1}')).toEqual({ error: 'No army lists found in this file.' });
+    expect(parseBackup('{"hello":1}')).toEqual({ error: 'No army lists or collection found in this file.' });
   });
   it('drop attachments to missing units and clean bad values', () => {
     const raw = { factionId: 'X', name: 'L', battleSize: 1234, units: [{ uid: 'x', datasheetId: 'tank', attachedToUid: 'gone', models: -3, wargear: { 1: ['a', 2] } }] };

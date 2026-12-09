@@ -10,6 +10,7 @@ import { battleSize, newId, type ArmyList } from '../model/list.ts';
 import { listPoints } from '../model/points.ts';
 import { dpTotal } from '../model/rules.ts';
 import { validateList } from '../model/validate.ts';
+import { collectionIssues, tracksFaction, type Collection } from '../model/collection.ts';
 import { addUnit, duplicateUnit, removeUnit, updateUnit } from '../model/edit.ts';
 import { ExportMenu } from './ExportMenu.tsx';
 import { PrintView } from './PrintView.tsx';
@@ -26,6 +27,8 @@ interface Props {
   list: ArmyList;
   /** Every saved list (opponents for List vs List). */
   lists: ArmyList[];
+  /** The models owned: units the collection can't cover are noted. */
+  collection: Collection;
   index: DataIndex;
   onChange: (fn: (l: ArmyList) => ArmyList) => void;
   onClose: () => void;
@@ -40,7 +43,7 @@ const COLUMN_LIMITS = { left: { min: 260, max: 720 }, right: { min: 300, max: 76
 
 type FactionState = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ok'; f: FactionIndex };
 
-export function Builder({ list, lists, index, onChange, onClose, backLabel = 'Lists', onOpenList }: Props) {
+export function Builder({ list, lists, collection, index, onChange, onClose, backLabel = 'Lists', onOpenList }: Props) {
   const [fs, setFs] = useState<FactionState>({ status: 'loading' });
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
@@ -74,7 +77,10 @@ export function Builder({ list, lists, index, onChange, onClose, backLabel = 'Li
   }, [list.factionId]);
 
   const f = fs.status === 'ok' ? fs.f : null;
-  const issues = useMemo(() => (f ? validateList(list, f) : []), [list, f]);
+  const issues = useMemo(
+    () => (f ? [...validateList(list, f), ...collectionIssues(collection, list, (id) => f.datasheets.get(id)?.name)] : []),
+    [list, f, collection],
+  );
   const factionName = index.factions.find((x) => x.id === list.factionId)?.name ?? list.factionId;
 
   if (!f) {
@@ -123,6 +129,19 @@ export function Builder({ list, lists, index, onChange, onClose, backLabel = 'Li
         <span className={`stat ${points > size.points ? 'bad' : ''}`}><b>{points}</b> / {size.points} pts</span>
         <span className="stat"><b>{dp}</b> DP</span>
         <IssuesButton issues={issues} onSelect={setSelectedUid} />
+        {tracksFaction(collection, list.factionId) && (
+          <label className="toggle small" title="Note units in this list your model collection can't cover">
+            <input
+              type="checkbox"
+              checked={list.checkCollection !== false}
+              onChange={(e) => onChange((l) => {
+                const { checkCollection: _, ...rest } = l;
+                return e.target.checked ? rest : { ...rest, checkCollection: false };
+              })}
+            />
+            Check collection
+          </label>
+        )}
         <button className="ghost" onClick={() => setCombat(true)} title="Simulate attacks by a unit in this list">Combat</button>
         <button className="ghost" onClick={() => setMatchup(true)} title="Simulate every unit in this list attacking every unit of another list">List vs List</button>
         <ThemeSwitcher />
@@ -134,6 +153,7 @@ export function Builder({ list, lists, index, onChange, onClose, backLabel = 'Li
           <UnitBrowser
             list={list}
             f={f}
+            collection={collection}
             onAdd={(ds) => {
               const uid = newId();
               const ally = !!f.allyRuleOf(ds);
