@@ -135,6 +135,8 @@ export function validateList(list: ArmyList, f: FactionIndex): Issue[] {
         const label = e.isUpgrade ? 'upgrade' : 'enhancement';
         if (!list.detachmentIds.includes(e.detachmentId)) add('error', 'enhancement-detachment', `${e.name} needs the ${e.detachmentName} detachment.`, u.uid);
         if (ds.isEpicHero && !e.epicHeroExceptionIds.includes(ds.id)) add('error', 'enhancement-epic-hero', `${ds.name} is an Epic Hero and can't take ${e.name}.`, u.uid);
+        else if (ds.noEnhancementsRule && !(e.namedDatasheetIds ?? []).includes(ds.id))
+          add('error', 'enhancement-banned', `${ds.name} can't be given ${label}s (${ds.noEnhancementsRule}).`, u.uid);
         else if (!enhancementFits(ds, e)) add('error', 'enhancement-ineligible', `${ds.name} can't take the ${label} ${e.name}.`, u.uid);
       }
     }

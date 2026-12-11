@@ -36,6 +36,7 @@ export function copyLimit(ds: Datasheet): number {
 /** Can this datasheet take this enhancement, ignoring per-army and per-unit limits? */
 export function enhancementFits(ds: Datasheet, e: Enhancement): boolean {
   if (!e.eligibleDatasheetIds.includes(ds.id)) return false;
+  if (ds.noEnhancementsRule && !(e.namedDatasheetIds ?? []).includes(ds.id)) return false;
   return !ds.isEpicHero || e.epicHeroExceptionIds.includes(ds.id);
 }
 

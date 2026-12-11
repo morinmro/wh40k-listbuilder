@@ -9,7 +9,7 @@
  */
 import { mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { readSourceCsv, type ParsedTable, type Row } from './csv.ts';
+import { readSourceCsv, removeLinkMarkers, type ParsedTable, type Row } from './csv.ts';
 import { sanitizeHtml, toPlainText, extractDatasheetSlugs } from './html.ts';
 import { parseCosts } from './costs.ts';
 import { classifyOption } from './options.ts';
@@ -47,6 +47,13 @@ const load = (name: string): Row[] => {
   const t = readSourceCsv(join(inDir, `${name}.csv`));
   tables.set(name, t);
   report.table(name, t);
+  for (const row of t.rows)
+    for (const [k, v] of Object.entries(row)) {
+      const { text, removed } = removeLinkMarkers(v);
+      if (!removed.length) continue;
+      row[k] = text;
+      report.note('Leftover link markers removed from rules text', `${name}.${k}: ${removed.join(', ')}`);
+    }
   return t.rows;
 };
 
@@ -150,6 +157,8 @@ const enhBy = groupBy(dsEnhancements, 'datasheet_id');
 const leadsBy = groupBy(dsLeader, 'leader_id');
 
 const MUST_BE_WARLORD = /must (?:be|select this model as) your warlord/i;
+/** "This model cannot be given Enhancements", "This unit cannot be given an enhancement, unless otherwise stated". */
+const NO_ENHANCEMENTS = /\bthis (?:model|unit)\b[^.]*\bcannot be given (?:an? )?enhancements?\b/i;
 const ATTACHED_UNIT = /can be attached to (?:an? |the )?(.+?)(?: units?)?, it can be attached to this unit instead/i;
 
 const datasheets: Datasheet[] = [];
@@ -233,6 +242,7 @@ for (const r of datasheetsCsv) {
     isBattleline: hasKw('Battleline'),
     isSupport: bool(r['is_support']),
     mustBeWarlord: abilities.some((a) => MUST_BE_WARLORD.test(toPlainText(a.descriptionHtml))),
+    noEnhancementsRule: abilities.find((a) => NO_ENHANCEMENTS.test(toPlainText(a.descriptionHtml)))?.name || null,
     loadoutHtml: sanitizeHtml(r['loadout'] ?? ''),
     transportHtml: sanitizeHtml(r['transport'] ?? ''),
     leaderHeadHtml: sanitizeHtml(r['leader_head'] ?? ''),
@@ -469,6 +479,7 @@ for (const r of enhancementsCsv) {
   const restriction = normName(/^(.+?)\s+(?:units?|models?)\s+only\b/i.exec(toPlainText(descriptionHtml))?.[1] ?? '');
   const epicHeroes = eligibleDatasheetIds.map((d) => datasheetsById.get(d)).filter((d) => d?.isEpicHero) as Datasheet[];
   const epicHeroExceptionIds = epicHeroes.filter((d) => restriction === normName(d.name)).map((d) => d.id);
+  const namedDatasheetIds = restriction ? eligibleDatasheetIds.filter((d) => normName(datasheetsById.get(d)?.name ?? '') === restriction) : [];
 
   const enh: Enhancement = {
     id,
@@ -482,6 +493,7 @@ for (const r of enhancementsCsv) {
     descriptionHtml,
     eligibleDatasheetIds,
     epicHeroExceptionIds,
+    namedDatasheetIds,
     grantsLeaderOf: [...new Set(grantsLeaderOf)],
     weapons: (enhWeapons.get(id) ?? []).map(weapon),
   };
@@ -492,6 +504,12 @@ for (const r of enhancementsCsv) {
     report.note(
       allowed ? 'Epic Hero enhancement exceptions (named in the text, allowed)' : 'Epic Heroes listed as eligible by keyword only (blocked)',
       `${enh.name} [${enh.detachmentName}] -> ${d.name}`,
+    );
+  }
+  for (const d of eligibleDatasheetIds.map((x) => datasheetsById.get(x)).filter((x) => x?.noEnhancementsRule) as Datasheet[]) {
+    report.note(
+      namedDatasheetIds.includes(d.id) ? 'No-enhancement units named in the text (allowed)' : 'No-enhancement units listed as eligible (blocked)',
+      `${enh.name} [${enh.detachmentName}] -> ${d.name} (${d.noEnhancementsRule})`,
     );
   }
   if (isUpgrade && enh.eligibleDatasheetIds.some((d) => datasheetsById.get(d)?.isCharacter)) {

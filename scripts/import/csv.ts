@@ -50,6 +50,16 @@ export function parseSourceCsv(text: string, file = '<inline>'): ParsedTable {
   return { file, columns, rows, overfullRecords, danglingText };
 }
 
+/**
+ * Leftover link markers in rules text: a 9-digit id run into a keyword, with a trailing
+ * "%" ("000043265MILITARUM TEMPESTUS OFFICER%"). Only the keyword is meant.
+ */
+export function removeLinkMarkers(value: string): { text: string; removed: string[] } {
+  const re = /\b\d{9}([A-Z][A-Z’' -]*?)%/g;
+  const removed = [...value.matchAll(re)].map((m) => m[0]);
+  return { text: removed.length ? value.replace(re, '$1') : value, removed };
+}
+
 export function readSourceCsv(path: string): ParsedTable {
   return parseSourceCsv(readFileSync(path, 'utf8'), path);
 }

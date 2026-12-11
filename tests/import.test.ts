@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseSourceCsv } from '../scripts/import/csv.ts';
+import { parseSourceCsv, removeLinkMarkers } from '../scripts/import/csv.ts';
 import { parseCosts } from '../scripts/import/costs.ts';
 import { parseComposition } from '../scripts/import/composition.ts';
 import { sanitizeHtml, toPlainText } from '../scripts/import/html.ts';
@@ -90,5 +90,16 @@ describe('html', () => {
   });
   it('plain text decodes entities and collapses whitespace', () => {
     expect(toPlainText('<b>A</b>&amp;<br>B  &rsquo;')).toBe('A& B ’');
+  });
+});
+
+describe('leftover link markers', () => {
+  it('keep only the keyword', () => {
+    const r = removeLinkMarkers('<li>If a friendly 000012345ALPHA BETA OFFICER% model is your <span>WARLORD</span></li>');
+    expect(r.text).toBe('<li>If a friendly ALPHA BETA OFFICER model is your <span>WARLORD</span></li>');
+    expect(r.removed).toEqual(['000012345ALPHA BETA OFFICER%']);
+  });
+  it('leave ids and ordinary text alone', () => {
+    for (const v of ['000012345', 'Roll a D6: on a 4+, 50% of the time', '000012345|Name|']) expect(removeLinkMarkers(v)).toEqual({ text: v, removed: [] });
   });
 });

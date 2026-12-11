@@ -6,7 +6,7 @@
  */
 
 /** Bump whenever the shape below changes, so the app can ask for a re-import. */
-export const DATA_FORMAT_VERSION = 2;
+export const DATA_FORMAT_VERSION = 3;
 
 export interface DataIndex {
   formatVersion: number;
@@ -81,6 +81,11 @@ export interface Datasheet {
   isSupport: boolean;
   /** Has a "SUPREME COMMANDER"-style rule forcing it to be the Warlord. */
   mustBeWarlord: boolean;
+  /**
+   * The rule saying this unit can't be given enhancements ("This model cannot be given
+   * Enhancements"), by name, or null. Enhancements that name the unit still apply.
+   */
+  noEnhancementsRule?: string | null;
 
   loadoutHtml: string;
   transportHtml: string;
@@ -349,6 +354,11 @@ export interface Enhancement {
    * Other Epic Heroes in `eligibleDatasheetIds` are keyword matches and are blocked.
    */
   epicHeroExceptionIds: string[];
+  /**
+   * Datasheets the text names outright ("Prince Yriel unit only"): they may take it
+   * despite being an Epic Hero or having a no-enhancements rule.
+   */
+  namedDatasheetIds?: string[];
   /** Units the bearer may additionally lead (from `support_leader`). */
   grantsLeaderOf: string[];
   weapons: WeaponProfile[];

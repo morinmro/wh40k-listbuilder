@@ -3,7 +3,7 @@ import type { Datasheet, Detachment, Enhancement, FactionData } from '../src/sha
 import { FactionIndex } from '../src/model/faction.ts';
 import { newList, type ArmyList, type ListUnit } from '../src/model/list.ts';
 import { listPoints, unitPoints } from '../src/model/points.ts';
-import { enhancementBlocker, leaderTargets } from '../src/model/rules.ts';
+import { enhancementBlocker, enhancementChoices, leaderTargets } from '../src/model/rules.ts';
 import { validateList } from '../src/model/validate.ts';
 
 // Synthetic fixtures only: no Games Workshop data.
@@ -66,6 +66,7 @@ const data: FactionData = {
     }),
     ds('wolf', { name: 'Wolf', keywords: kw('Adeptus Astartes', 'Space Wolves') }),
     ds('angel', { name: 'Angel', keywords: kw('Adeptus Astartes', 'Blood Angels') }),
+    ds('knight', { name: 'Walker Lord', isCharacter: true, noEnhancementsRule: 'In a Class Apart' }),
   ],
   detachments: [
     det('d1', 1, ['Take and Hold']),
@@ -80,6 +81,8 @@ const data: FactionData = {
     enh('named', 'd1', ['epic'], { epicHeroExceptionIds: ['epic'] }),
     enh('up', 'd1', ['troop', 'tank'], { isUpgrade: true, maxPerArmy: 3 }),
     enh('far', 'd3', ['hq']),
+    enh('kw', 'd1', ['hq', 'knight']),
+    enh('knightOnly', 'd1', ['knight'], { namedDatasheetIds: ['knight'] }),
   ],
 };
 const f = new FactionIndex(data);
@@ -162,6 +165,14 @@ describe('enhancements and upgrades', () => {
   it('blocks Epic Heroes unless the enhancement names them', () => {
     expect(codes(list([hero(), unit('epic', { enhancementId: 'e1' })]))).toContain('enhancement-epic-hero');
     expect(codes(list([hero(), unit('epic', { enhancementId: 'named' })]))).not.toContain('enhancement-epic-hero');
+  });
+  it('blocks units that cannot be given enhancements unless the enhancement names them', () => {
+    const knight = f.datasheets.get('knight')!;
+    expect(enhancementChoices(list([hero()]), f, knight).map((e) => e.id)).toEqual(['knightOnly']);
+    const l = list([hero(), unit('knight', { enhancementId: 'kw' })]);
+    expect(codes(l)).toContain('enhancement-banned');
+    expect(validateList(l, f).find((i) => i.code === 'enhancement-banned')!.message).toBe("Walker Lord can't be given enhancements (In a Class Apart).");
+    expect(codes(list([hero(), unit('knight', { enhancementId: 'knightOnly' })]))).not.toContain('enhancement-banned');
   });
   it('allows each enhancement once, each upgrade three times', () => {
     expect(codes(list([unit('hq', { isWarlord: true, enhancementId: 'e1' }), unit('hq2', { enhancementId: 'e1' })]))).toContain('enhancement-copies');
