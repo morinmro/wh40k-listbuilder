@@ -316,6 +316,17 @@ describe('detachment attack bonuses', () => {
     expect(unit('Each time a model in this unit makes an attack, on a Critical Wound, that attack has the [PRECISION] ability.')).toEqual([]);
   });
 
+  it('reads "Each time this model makes an attack" for a lone model, with an "instead" upgrade', () => {
+    const text = 'Each time this model makes an attack that targets an enemy unit, re-roll a Hit roll of 1 and, if that unit is within range of an objective marker you do not control, you can re-roll the Hit roll instead.';
+    expect(parseAttackBonuses(text, 'Tank', 'Spearhead', 'unit', true)).toEqual([
+      { source: 'Tank', rule: 'Spearhead', unitKeywords: [], kind: null, target: null, rerollHits: 'ones' },
+      { source: 'Tank', rule: 'Spearhead', unitKeywords: [], kind: null, target: null, condition: 'the target is within range of an objective marker you do not control', rerollHits: 'failed' },
+    ]);
+    // Not a lone model (several models, or a Leader attached): one model's bonus can't be applied alone.
+    expect(parseAttackBonuses(text, 'Tank', 'Spearhead', 'unit')).toEqual([]);
+    expect(parseAttackBonuses(text, 'Tank', 'Spearhead', 'bearer', true)).toEqual([]);
+  });
+
   it('reads BS/WS, Strength and AP improvements, and "While that unit is …" states as conditions', () => {
     const unit = (s: string) => parseAttackBonuses(s, 'Squad', 'Drill', 'unit');
     // Synthetic wordings in the shape of the real rules.

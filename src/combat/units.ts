@@ -210,12 +210,14 @@ export function unitGrants(members: Member[], enhancementOf?: EnhancementOf): Ap
 /** Attack bonuses from the unit's and its Leaders' abilities, wargear and enhancements. */
 export function unitBonuses(members: Member[], enhancementOf?: EnhancementOf): AttackBonus[] {
   const out: AttackBonus[] = [];
+  // "Each time this model makes an attack" only counts when this model is the whole unit.
+  const loneModel = members.length === 1 && members[0]!.unit.models <= 1;
   members.forEach((m, i) => {
     const keep = (b: AttackBonus) => !(b.leading && i === 0);
     for (const a of m.ds.abilities) {
       const wargear = /^wargear/i.test(a.type);
       if (wargear && !carries(m.ds, m.unit, a.name)) continue;
-      const parsed = parseAttackBonuses(a.descriptionHtml, m.ds.name, a.name, wargear ? 'bearer' : 'unit').filter(keep);
+      const parsed = parseAttackBonuses(a.descriptionHtml, m.ds.name, a.name, wargear ? 'bearer' : 'unit', loneModel).filter(keep);
       // An ability picked from a section only applies while it's the one selected.
       const section = choiceSection(m.ds, a);
       const picked = `${section}: ${a.name} is selected`;

@@ -6,10 +6,11 @@
  *   [that targets <target>][, if <condition>,] <effects>.
  *
  * <whose unit> decides which units get it: "a <KEYWORD> unit from your army" (detachments),
- * "this unit" (the unit's own abilities), "that unit" after "While this model / the bearer
+ * "this unit" (the unit's own abilities; "this model" too when the unit is one lone model), "that unit" after "While this model / the bearer
  * is leading a unit", or "the bearer's unit" (wargear, enhancements).
  * Effects: a weapon ability, +1 to the Hit or Wound roll, re-rolling 1s or any failed roll,
- * improving the attack's BS/WS, Strength or AP.
+ * improving the attack's BS/WS, Strength or AP. "Re-roll a Hit roll of 1 and, if <condition>,
+ * you can re-roll the Hit roll instead" gives both: the 1s always, the full re-roll when ticked.
  *
  * A bonus that depends on something the calculators can't see (a condition, or a target
  * restriction that isn't a keyword) gets a `condition`: the pages offer it as a box to
@@ -106,9 +107,17 @@ function effects(s: string): Partial<AttackBonus>[] | null {
 }
 
 const SENTENCE =
-  /^(?:(?<pre>(?:While|If|In your|Until)\b.+?), )?each time a model in (?<who>.+?) makes an? (?:(?<kind>ranged|melee) )?attack(?: that targets (?<tgt>.+?))?(?<orMelee> or makes a melee attack)?(?:(?:,|:) (?:if|If) (?<post>.+?),)?,? (?<fx>(?:that attack|add|re-roll|you can|improve).+?)\.$/i;
+  /^(?:(?<pre>(?:While|If|In your|Until)\b.+?), )?each time (?:a model in (?<who>.+?)|(?<self>this model)) makes an? (?:(?<kind>ranged|melee) )?attack(?: that targets (?<tgt>.+?))?(?<orMelee> or makes a melee attack)?(?:(?:,|:) (?:if|If) (?<post>.+?),)?,? (?<fx>(?:that attack|add|re-roll|you can|improve).+?)\.$/i;
 
-export function parseAttackBonuses(html: string, source: string, rule: string, scope: BonusScope = 'army'): AttackBonus[] {
+/** "re-roll a Hit roll of 1 and, if <condition>, you can re-roll the Hit roll instead" */
+const INSTEAD = /^(.+?),? and,? if (.+?), (you can re-roll the (?:Hit|Wound) roll) instead$/i;
+
+/**
+ * `loneModel`: the unit is a single model with no one attached, so "Each time this model makes
+ * an attack" covers all its attacks. Otherwise such sentences are skipped: the calculators
+ * can't give a bonus to one model's attacks only.
+ */
+export function parseAttackBonuses(html: string, source: string, rule: string, scope: BonusScope = 'army', loneModel = false): AttackBonus[] {
   const out: AttackBonus[] = [];
   // Rules with options under headings ("Conqueror Imperative ..."): what follows a heading only
   // applies while that option is chosen.
@@ -120,7 +129,8 @@ export function parseAttackBonuses(html: string, source: string, rule: string, s
     if (!m?.groups) continue;
     const g = m.groups as Record<string, string | undefined>;
     let pre = g.pre?.trim();
-    const who = g.who!.trim();
+    if (g.self && !(scope === 'unit' && loneModel)) continue;
+    const who = g.self ? 'this unit' : g.who!.trim();
     let unitKeywords: string[] = [];
     // Whose attacks: the scope decides which wordings are understood.
     const leading = pre && /^While (?:this model|the bearer) is leading a unit$/i.test(pre);
@@ -150,8 +160,12 @@ export function parseAttackBonuses(html: string, source: string, rule: string, s
       const rest = pre.replace(/^In your Shooting phase,?\s*/i, '');
       pre = /\bif (.+?)(?:, until the end of the phase)?$/i.exec(rest)?.[1] ?? (rest || undefined);
     }
-    const fx = effects(g.fx!);
+    const up = INSTEAD.exec(g.fx!);
+    const fx = up ? effects(up[1]!) : effects(g.fx!);
     if (!fx) continue;
+    // The upgrade: same conditions plus its own ("that unit" in it is the target).
+    const upgrade = up ? effects(up[3]!) : null;
+    const upCondition = up?.[2]!.replace(/^that unit\b/i, 'the target');
     let target: string | null = null;
     const conditions = [option && `the ${option} is active`, pre?.replace(/^(?:While|If) /i, ''), g.post];
     if (g.tgt) {
@@ -162,6 +176,8 @@ export function parseAttackBonuses(html: string, source: string, rule: string, s
     const condition = conditions.filter(Boolean).join('; ') || undefined;
     const kind = shootingOnly ? 'Ranged' : g.orMelee || !g.kind ? null : /ranged/i.test(g.kind) ? 'Ranged' : 'Melee';
     for (const e of fx) out.push({ source, rule, unitKeywords, kind, target, ...(condition ? { condition } : {}), ...(leading ? { leading: true } : {}), ...e });
+    const both = [...conditions, upCondition].filter(Boolean).join('; ');
+    for (const e of upgrade ?? []) out.push({ source, rule, unitKeywords, kind, target, condition: both, ...(leading ? { leading: true } : {}), ...e });
   }
   return out;
 }
