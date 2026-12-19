@@ -7,9 +7,8 @@
  * - wargear the unit carries ("The bearer's unit has the SMOKE and GRENADES keywords");
  * - the Space Marine chapter chosen for the list;
  * - a keyword picked for the unit: by its datasheet ("you must select one of the following keywords
- *   for it to gain") or by a detachment rule ("when you select a HERETIC ASTARTES unit to include
- *   in your army, if that unit is not an EPIC HERO and does not already have one of the following
- *   keywords, you must select one for that unit").
+ *   for it to gain") or by a detachment rule ("when you select a <KEYWORD> unit ..., if that unit
+ *   ... does not already have one of the following keywords, you must select one ...").
  *
  * A unit-wide grant reaches the whole attached unit (bodyguard and Leaders). Grants that last
  * only a phase or until your next Command phase aren't included: they aren't the unit's keywords

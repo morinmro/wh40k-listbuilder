@@ -154,9 +154,9 @@ export function parseWargearOption(line: number, html: string, partNames: string
 
 /**
  * Footnotes that limit duplicate weapons apply to the option they mark with '*':
- *   "* You cannot select the same weapon more than once per unit unless it contains 20 models,
- *      in which case you cannot select the same weapon more than twice per unit."
- *   "* You cannot select the same weapon from this list more than twice per unit."
+ *   "* ... cannot select the same weapon more than once ... unless it contains <N> models, in
+ *      which case ... more than twice ..." (a higher limit for bigger units)
+ *   "* ... cannot select the same weapon ... more than twice ..."
  * Returns how many choice options got a limit.
  */
 export function applyDuplicateFootnotes(options: WargearOption[]): number {

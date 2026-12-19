@@ -21,8 +21,8 @@ function ds(id: string, name: string, cost: number, keywords: ReturnType<typeof 
   };
 }
 const RULE =
-  '<b>WATCHER ALLIES</b> You can include Watchers units in your army, even though they do not have the same Chapter faction keyword as other units in your army. ' +
-  'The combined points value of such units cannot exceed 500 points. When mustering your army, you cannot select a <span>WATCHERS</span> model to be your <span>WARLORD</span>.';
+  '<b>WATCHER ALLIES</b> You can include Watchers units in your army, even though they do not have the same Chapter faction keyword as the rest of the army. ' +
+  'The combined points value of such units cannot exceed 400 points. Also, you cannot select a <span>WATCHERS</span> model to be your <span>WARLORD</span>.';
 const det = (id: string, name: string, chapter: string | null, rule = ''): Detachment => ({
   id, name, legendHtml: '', type: '', isBoardingActions: false, dp: 1, dpOverrides: [], dispositions: ['Hold'], chapter,
   rules: rule ? [{ id: `${id}r`, name: 'Rule', legendHtml: '', descriptionHtml: rule }] : [],
@@ -48,7 +48,7 @@ const codes = (l: ArmyList) => validateList(l, f).filter((i) => i.severity === '
 
 describe('detachments that add another chapter’s units', () => {
   it('reads the rule, and treats the detachment as open to any chapter', () => {
-    expect(chapterAllies(f.detachments.get('sup')!, f.chapters)).toEqual({ detachment: 'Watch Support', chapter: 'Watchers', maxPoints: 500, noWarlord: 'WATCHERS' });
+    expect(chapterAllies(f.detachments.get('sup')!, f.chapters)).toEqual({ detachment: 'Watch Support', chapter: 'Watchers', maxPoints: 400, noWarlord: 'WATCHERS' });
     expect(detachmentChapter(f.detachments.get('sup')!, f.chapters)).toBeNull();
     expect(detachmentChapter(f.detachments.get('own')!, f.chapters)).toBe('Watchers');
   });

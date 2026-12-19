@@ -2,8 +2,8 @@
  * Ability sections: a datasheet can have a section of abilities that the model doesn't simply
  * have. Another of its abilities refers to the section and says how many are active at a time:
  *
- *   "At the start of your Command phase, select one of the abilities in the Canticles of the
- *    Omnissiah section. Until the start of your next Command phase, this model has that ability."
+ *   "... select one of the abilities in the <Name> section ..." (one active at a time, chosen
+ *   each turn).
  *
  * The data marks a section's abilities with the type "Primarch" (each datasheet has at most one
  * such section) but doesn't name the section; the referring ability does. Some sections are all

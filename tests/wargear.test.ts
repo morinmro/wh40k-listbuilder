@@ -145,7 +145,7 @@ describe('unitLoadout', () => {
     const p2 = ['Squad Boss', 'Troopers'];
     const opts = [
       { ...parseWargearOption(1, `For every 10 models in this unit, up to 2 Troopers can each have their rifle replaced with one of the following*:${ul('1 flamer', '1 melta', '1 plasma')}`, p2), line: 1 } as WargearOption,
-      { ...parseWargearOption(2, '* You cannot select the same weapon more than once per unit unless it contains 20 models, in which case you cannot select the same weapon more than twice per unit.', p2), line: 2 } as WargearOption,
+      { ...parseWargearOption(2, '* Squads cannot take the same option more than once unless this unit contains 20 models, in which case they can take it no more than twice.', p2), line: 2 } as WargearOption,
     ];
     expect(applyDuplicateFootnotes(opts)).toBe(1);
     expect(opts[0]).toMatchObject({ maxPerChoice: 1, maxPerChoiceAt: { minModels: 20, max: 2 } });

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Personal checks on the commit message that stay on this machine:
+# .git/hooks/commit-msg.local, if present, gets the message file as $1.
+local="$(git rev-parse --git-dir)/hooks/commit-msg.local"
+if [ -f "$local" ]; then sh "$local" "$1" || exit 1; fi
+exit 0

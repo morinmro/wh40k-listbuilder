@@ -17,9 +17,15 @@ places, and all associated marks, logos and imagery are trademarks and/or copyri
 Games Workshop Limited, used here without permission, only to identify what the tool
 works with. No challenge to their status is intended.
 
-This repository contains no Games Workshop rules text, datasheets, points values or
-artwork. You supply your own data files, and you are responsible for having the right
-to use them. The project is non-commercial and intended for personal use.
+This repository contains no Games Workshop datasheets, points values or artwork, and no
+rules text beyond the short standard phrases the importer and calculators look for
+(such as "each time a model in this unit makes an attack"). Test fixtures use made-up
+units and rules. You supply your own data files, and you are responsible for having the
+right to use them. The project is non-commercial and intended for personal use.
+
+**Don't publish a build.** `npm run build` copies your imported data (`public/data/`)
+into `dist/`, so a hosted copy of `dist/` would publish that data. Keep builds on your
+own machine.
 
 ## Setup
 
@@ -191,7 +197,7 @@ on the Combat page. Other unit abilities, detachment rules, stratagems and condi
 |---|---|
 | `npm run import-data` | CSV extracts → `public/data/*.json` + `reports/data-report.md` |
 | `npm run dev` | Start the dev server |
-| `npm run build` | Typecheck and build to `dist/` |
+| `npm run build` | Typecheck and build to `dist/` (includes your data; don't publish it) |
 | `npm run typecheck` | TypeScript check only |
 | `npm test` | Unit tests (synthetic fixtures only) |
 

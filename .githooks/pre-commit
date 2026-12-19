@@ -10,4 +10,8 @@ if [ -n "$blocked" ]; then
   echo "Unstage them with: git restore --staged <path>" >&2
   exit 1
 fi
+
+# Personal checks that stay on this machine: .git/hooks/pre-commit.local, if present.
+local="$(git rev-parse --git-dir)/hooks/pre-commit.local"
+if [ -f "$local" ]; then sh "$local" || exit 1; fi
 exit 0

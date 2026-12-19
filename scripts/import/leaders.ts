@@ -2,8 +2,8 @@ import type { ExtraLeaders } from '../../src/shared/types.ts';
 
 /**
  * Leader-side exception, from a datasheet's leader text:
- *   "You can attach this model to a PLAGUE MARINES unit, even if one other Leader unit has already been attached to it"
- *   "...even if one CAPTAIN, CHAPTER MASTER or LIEUTENANT model has already been attached to it"
+ *   "... to a <UNIT> unit, even if one other Leader unit has already been attached ..." -> ['*']
+ *   "... even if one <A>, <B> or <C> model has already been attached ..." -> ['A', 'B', 'C']
  * Returns the names/keywords the other Leader must match, ['*'] for any Leader, or null.
  */
 export function parseJoinsAlongside(text: string): string[] | null {
@@ -20,8 +20,8 @@ export function parseJoinsAlongside(text: string): string[] | null {
 
 /**
  * Bodyguard-side exception:
- *   "This unit can have up to two Leader units attached to it, provided no more than one of those units is a Command Squad unit."
- *   "If this unit has a Starting Strength of 20, you can attach up to two Leader units to it instead of one, provided those Leaders are not duplicates"
+ *   "up to two Leader units ..., provided no more than one of those units is a <KEYWORD> unit"
+ *   "... a Starting Strength of <N>, ... up to two Leader units ... instead of one"
  */
 export function parseExtraLeaders(text: string): ExtraLeaders | null {
   const m = /up to (two|three|2|3) Leader units/i.exec(text);

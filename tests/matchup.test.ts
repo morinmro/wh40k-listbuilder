@@ -317,10 +317,10 @@ describe('detachment attack bonuses', () => {
   });
 
   it('reads "Each time this model makes an attack" for a lone model, with an "instead" upgrade', () => {
-    const text = 'Each time this model makes an attack that targets an enemy unit, re-roll a Hit roll of 1 and, if that unit is within range of an objective marker you do not control, you can re-roll the Hit roll instead.';
+    const text = 'Each time this model makes an attack that targets an enemy unit, re-roll a Hit roll of 1 and, if that unit is standing in a crater, you can re-roll the Hit roll instead.';
     expect(parseAttackBonuses(text, 'Tank', 'Spearhead', 'unit', true)).toEqual([
       { source: 'Tank', rule: 'Spearhead', unitKeywords: [], kind: null, target: null, rerollHits: 'ones' },
-      { source: 'Tank', rule: 'Spearhead', unitKeywords: [], kind: null, target: null, condition: 'the target is within range of an objective marker you do not control', rerollHits: 'failed' },
+      { source: 'Tank', rule: 'Spearhead', unitKeywords: [], kind: null, target: null, condition: 'the target is standing in a crater', rerollHits: 'failed' },
     ]);
     // Not a lone model (several models, or a Leader attached): one model's bonus can't be applied alone.
     expect(parseAttackBonuses(text, 'Tank', 'Spearhead', 'unit')).toEqual([]);

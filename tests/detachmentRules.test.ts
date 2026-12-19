@@ -45,7 +45,7 @@ const data: FactionData = {
   detachments: [
     det('pact', 'Swarm Pact',
       'You can include SWARM units in your army, even though they do not have the HIVE VANGUARD Faction keyword. ' +
-      'The combined points cost of such units you can include in your army is: Incursion: Up to 250 pts Strike Force: Up to 500 pts Onslaught: Up to 750 pts ' +
+      'The combined points cost of such units you can include in your army is: Incursion: Up to 200 pts Strike Force: Up to 450 pts Onslaught: Up to 700 pts ' +
       'A HIVE VANGUARD model must be your WARLORD. You cannot include units with any of the following keywords in your army using this rule: AIRCRAFT ; EPIC HERO.'),
     det('circus', 'Grand Circus',
       'You can include up to three of each of the following models in your army: Grin Jester, Troupe Lead. ' +
@@ -69,7 +69,7 @@ describe('reading detachment list-building rules', () => {
   it('reads allies with caps, Warlord bans and exclusions; copy limits; Warlord permissions', () => {
     const pact = parseDetachmentRules(f.detachments.get('pact')!);
     expect(pact.allies).toHaveLength(1);
-    expect(pact.allies[0]).toMatchObject({ label: 'SWARM', exceptKeyword: 'hive vanguard', excluded: ['aircraft', 'epic hero'], maxPoints: { 1000: 250, 2000: 500, 3000: 750 }, noWarlord: true });
+    expect(pact.allies[0]).toMatchObject({ label: 'SWARM', exceptKeyword: 'hive vanguard', excluded: ['aircraft', 'epic hero'], maxPoints: { 1000: 200, 2000: 450, 3000: 700 }, noWarlord: true });
     const circus = parseDetachmentRules(f.detachments.get('circus')!);
     expect(circus.copyLimits).toEqual([{ detachment: f.detachments.get('circus'), names: ['grin jester', 'troupe lead'], max: 3 }]);
     expect(circus.warlordGrants.map((g) => g.keyword)).toEqual(['troupe']);

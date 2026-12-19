@@ -1,8 +1,7 @@
 /**
  * Detachment rules that let a Space Marine army include another chapter's units, e.g.
  * "You can include <Chapter> units in your army, even though they do not have the same
- * Chapter faction keyword as other units in your army. The combined points value of such
- * units cannot exceed 500 points. ... you cannot select a <Chapter> model to be your WARLORD."
+ * Chapter faction keyword ...", usually with a points cap and a ban on a <Chapter> Warlord.
  *
  * Such a detachment names only that chapter, so the importer marks it as that chapter's;
  * it's really open to any chapter.

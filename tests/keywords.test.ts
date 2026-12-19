@@ -50,7 +50,7 @@ describe('keyword grant parsing', () => {
 
   it('reads an exclusion after the keyword', () => {
     const big: UnitRef[] = [...units.map((u) => ({ ...u, maxWounds: 3 })), { id: 'giant', name: 'Giant Walker', keywords: ['Vehicle', 'Titanic', 'Test Army'], maxWounds: 16 }];
-    const g = parseKeywordRules('Test Army Vehicle units from your army have the ARMOURED keyword (excluding Hound units and units containing one or more models with a Wounds characteristic of 13 or higher).', makeResolver(big), big).grants;
+    const g = parseKeywordRules('Test Army Vehicle units from your army have the ARMOURED keyword (excluding Hound units and units with a Wounds characteristic of 15 or higher).', makeResolver(big), big).grants;
     expect(g[0]?.datasheetIds).toEqual(['walker', 'walker2']);
   });
 
@@ -230,7 +230,7 @@ describe('extra keywords', () => {
 
 describe('detachment keyword picks', () => {
   const text =
-    'When mustering your army, when you select a TEST ARMY unit to include in your army, if that unit is not an EPIC HERO and does not already have one of the following keywords, you must select one for that unit and note it on your Army Roster: RED. BLUE, GREEN, PLAIN GREY. Each time a unit with one of these keywords does something, it gains a bonus.';
+    'When mustering your army, when you select a TEST ARMY unit to include in your army, if that unit is not an EPIC HERO and does not already have one of the following keywords, you must select one for that unit and write it down: RED. BLUE, GREEN, PLAIN GREY. Each time a unit with one of these keywords does something, it gains a bonus.';
   const fk = (keyword: string, isFaction = false) => ({ keyword, model: '', isFaction });
   const trooper = sheet('trooper', 'Trooper', { keywords: [fk('Test Army', true), fk('Infantry')] });
   const redGuard = sheet('redguard', 'Red Guard', { keywords: [fk('Test Army', true), fk('Red')] });

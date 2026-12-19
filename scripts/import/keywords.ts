@@ -156,7 +156,7 @@ export function parseKeywordRules(text: string, resolve: Resolver, units: UnitRe
 
   // "X units (excluding Epic Heroes) from your army gain/have the BATTLELINE keyword"
   // An exclusion can also follow the keyword: "... have the X keyword (excluding ARTILLERY units and
-  // units containing one or more models with a Wounds characteristic of 13 or higher)".
+  // units with a Wounds characteristic of <N> or higher)".
   const fromArmy = /(?:^|[.:]\s+|\bKEYWORDS\s+|this Detachment,\s+)([^.:]*?) (?:units|models)(?: \(([^)]*)\))? from your army (?:gain|have) the ([A-Za-z' ]+?) keywords?\b(?:\s*\(([^)]*)\))?/g;
   for (const m of text.matchAll(fromArmy)) {
     // "While using the Houndpack Lance Detachment, the following rules apply: ..." leaves no prefix.
@@ -165,7 +165,7 @@ export function parseKeywordRules(text: string, resolve: Resolver, units: UnitRe
   }
 
   // "you can select one or more X units from your army to gain the CHARACTER keyword"
-  // "select three X units from your army. Until the end of the battle, those units have the CHARACTER keyword"
+  // "select three X units from your army. ... those units have the CHARACTER keyword"
   // "you can select up to 2 X models from your army. The selected units gain the CHARACTER keyword"
   const chooseRe =
     /select (one or more|up to (\w+)|(\w+)) ([^.]+?) (?:units|models) from your army(?: to gain the (\w+) keyword|\.\s*(?:Until the end of the battle, those units have|The selected units gain) the (\w+) keyword)/gi;
@@ -196,7 +196,7 @@ export function parseKeywordRules(text: string, resolve: Resolver, units: UnitRe
 
 /**
  * Which units an "(excluding ...)" clause leaves out: "ARTILLERY units" (a keyword) and
- * "units containing one or more models with a Wounds characteristic of 13 or higher".
+ * "units ... with a Wounds characteristic of <N> or higher".
  */
 function exclusion(clause: string, units: UnitRef[]): ((id: string) => boolean) | undefined {
   if (!clause) return undefined;
