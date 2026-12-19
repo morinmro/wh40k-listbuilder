@@ -120,6 +120,11 @@ export function Builder({ list, lists, collection, index, onChange, onClose, bac
         <button className="ghost" onClick={onClose} title={backLabel === 'Lists' ? 'Back to your lists' : `Back to ${backLabel}`}>← {backLabel}</button>
         <input
           className="list-name"
+          // Grows to fit the name, up to 320px; never shrinks below a short name (see .list-name).
+          style={{
+            maxWidth: `min(calc(${Math.max(list.name.length, 8) + 2}ch + 16px), 320px, 60vw)`,
+            minWidth: `min(calc(${Math.max(list.name.length, 8) + 2}ch + 16px), 11em, 60vw)`,
+          }}
           value={list.name}
           onChange={(e) => onChange((l) => ({ ...l, name: e.target.value }))}
           aria-label="List name"

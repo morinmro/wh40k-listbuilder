@@ -7,6 +7,23 @@ An offline army list builder for Warhammer 40,000 (11th edition) that runs in yo
 > generated from them and the import reports are all git-ignored, and a pre-commit
 > hook refuses to commit them.
 
+## Screenshots
+
+> **Demo data.** Every screenshot in this README was made with sample factions, units,
+> weapons, rules and points invented for the purpose (the "Brass Covenant" and the "Hollow
+> Kin"). None of it is Games Workshop data, and none of it ships with the app.
+
+![The list builder: units to add, the roster grouped by role, detachment and force disposition](docs/screenshots/builder.jpg)
+
+| | |
+|---|---|
+| ![Your lists, with filters by author, event and faction](docs/screenshots/home.jpg) | ![Editing a unit: size and wargear options](docs/screenshots/wargear.jpg) |
+| **Home:** your lists, filtered by author, event and faction | **Unit editor:** size, wargear options and their limits |
+| ![Combat calculator: one unit attacking another, with a damage distribution](docs/screenshots/combat.jpg) | ![List vs List: every unit of one list against every unit of another](docs/screenshots/list-vs-list.jpg) |
+| **Combat:** one unit against another, simulated | **List vs List:** every pairing of two lists |
+
+More looks: see [Colour themes](#colour-themes).
+
 ## Disclaimer
 
 This is an unofficial fan project. It is not affiliated with, endorsed by, sponsored
@@ -103,6 +120,29 @@ The **Theme** button in the header picks a colour theme and switches two extras:
 
 - **Theme effects**: per-theme fonts, textures, frames and ornaments (off = colours only).
 - **Mottos**: short in-universe lines in the header, the empty unit list and the Checks window.
+
+### Colour themes
+
+17 themes, each with its own colours and, with **Theme effects** on, its own fonts and
+ornaments. Shown here on the builder, with the same demo list:
+
+<table>
+<tr><td align="center" width="33%"><img src="docs/screenshots/themes/codex-blue.jpg" alt="The builder in the Codex Blue theme"><br><b>Codex Blue</b></td><td align="center" width="33%"><img src="docs/screenshots/themes/machine-spirit.jpg" alt="The builder in the Machine Spirit theme"><br><b>Machine Spirit</b></td><td align="center" width="33%"><img src="docs/screenshots/themes/pursuit-of-perfection.jpg" alt="The builder in the Pursuit of Perfection theme"><br><b>Pursuit of Perfection</b></td></tr>
+</table>
+
+<details>
+<summary>All 17 themes</summary>
+
+<table>
+<tr><td align="center" width="33%"><img src="docs/screenshots/themes/light.jpg" alt="The builder in the Light theme"><br><b>Light</b></td><td align="center" width="33%"><img src="docs/screenshots/themes/dark.jpg" alt="The builder in the Dark theme"><br><b>Dark</b></td><td align="center" width="33%"><img src="docs/screenshots/themes/codex-blue.jpg" alt="The builder in the Codex Blue theme"><br><b>Codex Blue</b></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/themes/machine-cult.jpg" alt="The builder in the Machine Cult theme"><br><b>Machine Cult</b></td><td align="center" width="33%"><img src="docs/screenshots/themes/red-thirst.jpg" alt="The builder in the Red Thirst theme"><br><b>Red Thirst</b></td><td align="center" width="33%"><img src="docs/screenshots/themes/siege-masters.jpg" alt="The builder in the Siege Masters theme"><br><b>Siege Masters</b></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/themes/flak-and-khaki.jpg" alt="The builder in the Flak &amp; Khaki theme"><br><b>Flak &amp; Khaki</b></td><td align="center" width="33%"><img src="docs/screenshots/themes/bolter-and-prayer.jpg" alt="The builder in the Bolter &amp; Prayer theme"><br><b>Bolter &amp; Prayer</b></td><td align="center" width="33%"><img src="docs/screenshots/themes/machine-spirit.jpg" alt="The builder in the Machine Spirit theme"><br><b>Machine Spirit</b></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/themes/the-unforgiven.jpg" alt="The builder in the The Unforgiven theme"><br><b>The Unforgiven</b></td><td align="center" width="33%"><img src="docs/screenshots/themes/spirit-stone.jpg" alt="The builder in the Spirit Stone theme"><br><b>Spirit Stone</b></td><td align="center" width="33%"><img src="docs/screenshots/themes/greater-good.jpg" alt="The builder in the Greater Good theme"><br><b>Greater Good</b></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/themes/tomb-world.jpg" alt="The builder in the Tomb World theme"><br><b>Tomb World</b></td><td align="center" width="33%"><img src="docs/screenshots/themes/grandfathers-garden.jpg" alt="The builder in the Grandfather's Garden theme"><br><b>Grandfather's Garden</b></td><td align="center" width="33%"><img src="docs/screenshots/themes/rubric-dust.jpg" alt="The builder in the Rubric Dust theme"><br><b>Rubric Dust</b></td></tr>
+<tr><td align="center" width="33%"><img src="docs/screenshots/themes/pursuit-of-perfection.jpg" alt="The builder in the Pursuit of Perfection theme"><br><b>Pursuit of Perfection</b></td><td align="center" width="33%"><img src="docs/screenshots/themes/more-dakka.jpg" alt="The builder in the More Dakka theme"><br><b>More Dakka</b></td></tr>
+</table>
+
+</details>
 
 The built-in mottos are original to this project. To add your own, create
 `public/mottos.local.txt` (git-ignored, so it stays on your machine):

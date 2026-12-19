@@ -181,9 +181,18 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); }
   position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
   padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line);
 }
-.builder-head .list-name { font-size: 1.1rem; font-weight: 600; border-color: transparent; background: transparent; width: min(320px, 60vw); }
+/* The name box grows to fit the name (max-width, set inline: up to 320px) and takes spare
+   space before the motto does. A long name can shrink to about 11em (min-width, set inline;
+   a short name never shrinks), ending in "…" until clicked, rather than pushing the last
+   buttons onto a new line. */
+.builder-head .list-name {
+  font-size: 1.1rem; font-weight: 600; border-color: transparent; background: transparent;
+  flex: 100 1 0; text-overflow: ellipsis;
+}
 .builder-head .list-name:hover, .builder-head .list-name:focus { border-color: var(--line-strong); }
 .builder-head .spacer { flex: 1; }
+/* Labels move to the next line whole instead of breaking inside ("List vs" / "List"). */
+.builder-head > * { white-space: nowrap; }
 .stat { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .stat.bad { color: var(--bad); }
 .stat.good { color: var(--good); }
