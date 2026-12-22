@@ -387,6 +387,8 @@ dl.summary dd { margin: 0; }
 .roster-act.remove:hover { color: var(--bad); border-color: var(--bad); }
 .roster-act.remove.armed { color: var(--accent-fg); background: var(--bad); border-color: var(--bad); font-size: 0.8rem; font-weight: 600; }
 .roster-item { padding-right: 72px; }
+/* Clear of the three buttons in the corner (.roster-actions). */
+.roster-tags, .roster-gear { padding-right: 32px; }
 
 /* Datasheet sections: a small label and a soft divider between Profile / Weapons / Abilities / Unit */
 .ds-section { padding: 8px 0 6px; border-top: 1px solid var(--line); }
@@ -666,7 +668,7 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
 .combat-weapons .count { width: 4.2em; }
 .combat-weapons .profile { flex: 0 1 auto; max-width: 100%; }
 .combat-row { display: flex; gap: 10px; flex-wrap: wrap; }
-.combat-row .field { flex: 0 1 auto; }
+.combat-row .field { flex: 0 1 auto; max-width: 100%; }
 .combat-row .field.grow { flex: 1 1 160px; }
 .combat-row .field input { width: 5.5em; }
 .combat-profiles, .combat-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
@@ -723,7 +725,7 @@ table.stats thead th:last-child { border-top-right-radius: 4px; }
   .matchup { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'controls' 'matrix' 'summary' 'best' 'threats'; padding: 10px; }
 }
 .matchup-control-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 20px; }
-.matchup-control-row .field { flex: 0 1 340px; margin-bottom: 0; }
+.matchup-control-row .field { flex: 0 1 340px; max-width: 100%; margin-bottom: 0; }
 .matchup-control-row .seg, .matchup-control-row .combat-checks { margin-bottom: 0; }
 .matchup-control-row .swap-lists { align-self: flex-end; margin: 0 -10px; font-size: 1.1rem; }
 /* Phase toggle on the left, the title centred, what the cells show on the right. */
