@@ -88,6 +88,11 @@ describe('html', () => {
     expect(sanitizeHtml('<b onclick="x()">Hi</b><script>bad()</script><a href="/x" class="kwb">K</a><img src=x>'))
       .toBe('<b>Hi</b><span class="kwb">K</span>');
   });
+  it('removing a tag never leaves a new one behind', () => {
+    expect(sanitizeHtml('<<x>img src=x onerror=bad()>')).toBe('&lt;img src=x onerror=bad()>');
+    expect(sanitizeHtml('<<<x>script>bad()')).not.toMatch(/<script/i);
+    expect(sanitizeHtml('2 < 3')).toBe('2 &lt; 3');
+  });
   it('plain text decodes entities and collapses whitespace', () => {
     expect(toPlainText('<b>A</b>&amp;<br>B  &rsquo;')).toBe('A& B ’');
   });

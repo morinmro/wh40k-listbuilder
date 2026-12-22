@@ -14,7 +14,10 @@ const DROP_WITH_CONTENT = /<(script|style|iframe|object)\b[^>]*>[\s\S]*?<\/\1\s*
 export function sanitizeHtml(input: string): string {
   if (!input) return '';
   let s = input.replace(DROP_WITH_CONTENT, '').replace(/<!--[\s\S]*?-->/g, '');
-  s = s.replace(/<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9]*)([^>]*)>/g, (_m, close: string, rawTag: string, attrs: string) => {
+  // The last alternative escapes any '<' that doesn't start a tag, so that removing a tag can't
+  // leave a new one behind (`<<x>img ...>`).
+  s = s.replace(/<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9]*)([^>]*)>|</g, (_m, close: string, rawTag: string | undefined, attrs: string) => {
+    if (!rawTag) return '&lt;';
     let tag = rawTag.toLowerCase();
     if (tag === 'a') tag = 'span';
     if (!KEEP.has(tag)) return '';
